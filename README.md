@@ -58,7 +58,7 @@ Tested to work on arm64 and amd64 architectures, if you want to run it on a diff
    streamlit run price_driven_switch/frontend/1_📊_Dashboard.py
 
    # API server
-   uvicorn price_driven_switch/__main__.py:app --reload
+   uvicorn price_driven_switch.api.main:app --reload --port 8080
    ```
 
 ## Configuration

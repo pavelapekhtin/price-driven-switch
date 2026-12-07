@@ -1,18 +1,18 @@
 import datetime
 import json
 import logging
+import shutil
+from collections.abc import Iterator
+from pathlib import Path
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import AsyncMock, PropertyMock, patch
 
 import pytest
 
 from price_driven_switch.backend.configuration import load_settings_file
+from price_driven_switch.backend.price_file import PriceFile
 from price_driven_switch.backend.prices import Prices
 from price_driven_switch.backend.tibber_connection import TibberConnection
-
-FIXTURE_PRICE_RATIO = 0.4
-FIXTURE_SETPOINTS = {"Boilers": 0.5, "Floor": 0.4, "Other": 0.3}
-FIXTURE_SWITCH_STATES = {"Boilers": 1, "Floor": 1, "Other": 0}
 
 TEST_TOKEN: str = "5K4MVS-OjfWhK_4yrjOlFe1F6kJXPVf7eQYggo8ebAE"
 
@@ -41,32 +41,6 @@ def extract_data_from_json(json_data: dict[str, Any]) -> dict[str, Any]:
         .get("today", [])
     ]
     return api_response, today_prices  # type: ignore
-
-
-@pytest.fixture
-def mock_get_current_price_ratio():
-    mock_data = FIXTURE_PRICE_RATIO
-    with patch(
-        "price_driven_switch.__main__.get_current_price_ratio",
-        return_value=mock_data,
-    ):
-        yield mock_data
-
-
-@pytest.fixture
-def mock_load_setpoints():
-    mock_data = FIXTURE_SETPOINTS
-    with patch("price_driven_switch.__main__.load_setpoints", return_value=mock_data):
-        yield mock_data
-
-
-@pytest.fixture
-def mock_get_switch_states():
-    mock_data = FIXTURE_SWITCH_STATES
-    with patch(
-        "price_driven_switch.__main__.get_switch_states", return_value=mock_data
-    ):
-        yield mock_data
 
 
 # Price file fixtures
@@ -283,3 +257,36 @@ def settings_without_grid_rent_fixture():
             },
         },
     }
+
+
+# FastAPI app fixtures
+
+
+@pytest.fixture
+def settings_cwd(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Temp working dir holding a copy of the test settings at the app's path."""
+    config_dir = tmp_path / "price_driven_switch" / "config"
+    config_dir.mkdir(parents=True)
+    shutil.copy("tests/fixtures/settings_test.toml", config_dir / "settings.toml")
+    monkeypatch.chdir(tmp_path)
+    return tmp_path
+
+
+@pytest.fixture
+def price_offset(settings_cwd: Path) -> Iterator[PropertyMock]:
+    """Mock the price boundary: no price file I/O, offset_now settable per test."""
+    with (
+        patch.object(PriceFile, "load_prices", AsyncMock(return_value={})),
+        patch.object(Prices, "offset_now", new_callable=PropertyMock) as mock_offset,
+    ):
+        mock_offset.return_value = 0.4
+        yield mock_offset
+
+
+@pytest.fixture
+def api_overrides() -> Iterator[dict]:
+    """The app's dependency_overrides, cleared after the test."""
+    from price_driven_switch.api.main import app
+
+    yield app.dependency_overrides
+    app.dependency_overrides.clear()

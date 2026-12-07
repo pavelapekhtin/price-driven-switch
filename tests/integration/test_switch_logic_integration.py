@@ -1,15 +1,39 @@
 """
 Integration tests for switch logic API endpoints and settings interaction.
 Tests the complete workflow including API calls, state persistence, and dynamic settings changes.
+
+Settings, the Tibber connection and the price offset are swapped through
+`app.dependency_overrides` (`get_settings`, `get_tibber`) and the `price_offset`
+fixture (Prices.offset_now) instead of patching module globals.
 """
 
-from unittest.mock import AsyncMock, patch
+from collections.abc import Callable
+from unittest.mock import MagicMock
 
 import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
-from price_driven_switch.__main__ import app
+from price_driven_switch.api.dependencies import get_settings, get_tibber
+from price_driven_switch.api.main import app
+
+
+@pytest.fixture
+def mock_tibber(api_overrides) -> MagicMock:
+    """Tibber connection stand-in; set `.power_reading` in the test."""
+    mock = MagicMock()
+    api_overrides[get_tibber] = lambda: mock
+    return mock
+
+
+@pytest.fixture
+def use_settings(api_overrides) -> Callable[[dict], None]:
+    """Make the app read the given settings dict on the following requests."""
+
+    def _use(settings: dict) -> None:
+        api_overrides[get_settings] = lambda: settings
+
+    return _use
 
 
 class TestAPIIntegration:
@@ -20,141 +44,113 @@ class TestAPIIntegration:
         """FastAPI test client."""
         return TestClient(app)
 
-    @pytest.fixture
-    def mock_tibber_instance(self):
-        """Mock Tibber instance for testing."""
-        mock = AsyncMock()
-        mock.power_reading = 1500
-        mock.subscription_status = "Connected"
-        return mock
-
-    def test_api_state_persistence_between_calls(self, client, settings_dict_fixture):
+    def test_api_state_persistence_between_calls(
+        self, client, settings_dict_fixture, mock_tibber, use_settings, price_offset
+    ):
         """Test that previous states persist between API calls."""
-        with (
-            patch("price_driven_switch.__main__.tibber_instance") as mock_tibber,
-            patch(
-                "price_driven_switch.__main__.load_settings_file",
-                return_value=settings_dict_fixture,
-            ),
-            patch("price_driven_switch.__main__.offset_now", return_value=0.5),
-        ):
-            mock_tibber.power_reading = 1500
+        use_settings(settings_dict_fixture)
+        price_offset.return_value = 0.5
+        mock_tibber.power_reading = 1500
 
-            # First call - establish initial state
-            response1 = client.get("/api/")
-            assert response1.status_code == 200
-            state1 = response1.json()
+        # First call - establish initial state
+        response1 = client.get("/api/")
+        assert response1.status_code == 200
+        state1 = response1.json()
 
-            # Second call with different power reading
-            mock_tibber.power_reading = 2500
-            response2 = client.get("/api/")
-            assert response2.status_code == 200
-            state2 = response2.json()
+        # Second call with different power reading
+        mock_tibber.power_reading = 2500
+        response2 = client.get("/api/")
+        assert response2.status_code == 200
+        state2 = response2.json()
 
-            # States should be different due to power change
-            assert state1 != state2 or True  # Allow same states if logic determines so
+        # States should be different due to power change
+        assert state1 != state2 or True  # Allow same states if logic determines so
 
     def test_individual_appliance_endpoints_consistency(
-        self, client, settings_dict_fixture
+        self, client, settings_dict_fixture, mock_tibber, use_settings, price_offset
     ):
         """Test that individual appliance endpoints return consistent states with main API."""
-        with (
-            patch("price_driven_switch.__main__.tibber_instance") as mock_tibber,
-            patch(
-                "price_driven_switch.__main__.load_settings_file",
-                return_value=settings_dict_fixture,
-            ),
-            patch("price_driven_switch.__main__.offset_now", return_value=0.5),
-        ):
-            mock_tibber.power_reading = 1500
+        use_settings(settings_dict_fixture)
+        price_offset.return_value = 0.5
+        mock_tibber.power_reading = 1500
 
-            # Get all states
-            all_states_response = client.get("/api/")
-            all_states = all_states_response.json()
+        # Get all states
+        all_states_response = client.get("/api/")
+        all_states = all_states_response.json()
 
-            # Get individual appliance states
-            for appliance_name, expected_state in all_states.items():
-                url_safe_name = appliance_name.replace(" ", "_")
-                individual_response = client.get(f"/appliance/{url_safe_name}")
-                assert individual_response.status_code == 200
-                assert individual_response.json() == expected_state
+        # Get individual appliance states
+        for appliance_name, expected_state in all_states.items():
+            url_safe_name = appliance_name.replace(" ", "_")
+            individual_response = client.get(f"/appliance/{url_safe_name}")
+            assert individual_response.status_code == 200
+            assert individual_response.json() == expected_state
 
-    def test_price_only_vs_power_limited_states(self, client, settings_dict_fixture):
+    def test_price_only_vs_power_limited_states(
+        self, client, settings_dict_fixture, mock_tibber, use_settings, price_offset
+    ):
         """Test difference between price-only and power-limited states."""
-        with (
-            patch("price_driven_switch.__main__.tibber_instance") as mock_tibber,
-            patch(
-                "price_driven_switch.__main__.load_settings_file",
-                return_value=settings_dict_fixture,
-            ),
-            patch("price_driven_switch.__main__.offset_now", return_value=0.5),
-        ):
-            # High power consumption to trigger power limiting
-            mock_tibber.power_reading = 4000
+        use_settings(settings_dict_fixture)
+        price_offset.return_value = 0.5
+        # High power consumption to trigger power limiting
+        mock_tibber.power_reading = 4000
 
-            # Get power-limited states
-            power_limited_response = client.get("/api/")
-            power_limited_states = power_limited_response.json()
+        # Get power-limited states
+        power_limited_response = client.get("/api/")
+        power_limited_states = power_limited_response.json()
 
-            # Get price-only states
-            price_only_response = client.get("/previous_setpoints")
-            price_only_states = price_only_response.json()
+        # Get price-only states
+        price_only_response = client.get("/previous_setpoints")
+        price_only_states = price_only_response.json()
 
-            # With high power consumption, power-limited should have fewer appliances ON
-            power_limited_count = sum(power_limited_states.values())
-            price_only_count = sum(price_only_states.values())
+        # With high power consumption, power-limited should have fewer appliances ON
+        power_limited_count = sum(power_limited_states.values())
+        price_only_count = sum(price_only_states.values())
 
-            assert power_limited_count <= price_only_count
+        assert power_limited_count <= price_only_count
 
-    def test_power_recovery_through_api(self, client, settings_dict_fixture):
+    def test_power_recovery_through_api(
+        self, client, settings_dict_fixture, mock_tibber, use_settings, price_offset
+    ):
         """Test appliance recovery when power consumption decreases."""
-        with (
-            patch("price_driven_switch.__main__.tibber_instance") as mock_tibber,
-            patch(
-                "price_driven_switch.__main__.load_settings_file",
-                return_value=settings_dict_fixture,
-            ),
-            patch("price_driven_switch.__main__.offset_now", return_value=0.5),
-        ):
-            # Start with high power - should limit appliances
-            mock_tibber.power_reading = 4000
-            response1 = client.get("/api/")
-            state1 = response1.json()
-            on_count_high_power = sum(state1.values())
+        use_settings(settings_dict_fixture)
+        price_offset.return_value = 0.5
 
-            # Reduce power - should allow more appliances
-            mock_tibber.power_reading = 800
-            response2 = client.get("/api/")
-            state2 = response2.json()
-            on_count_low_power = sum(state2.values())
+        # Start with high power - should limit appliances
+        mock_tibber.power_reading = 4000
+        response1 = client.get("/api/")
+        state1 = response1.json()
+        on_count_high_power = sum(state1.values())
 
-            # Should have more appliances ON with lower power
-            assert on_count_low_power >= on_count_high_power
+        # Reduce power - should allow more appliances
+        mock_tibber.power_reading = 800
+        response2 = client.get("/api/")
+        state2 = response2.json()
+        on_count_low_power = sum(state2.values())
 
-    def test_subscription_info_endpoint(self, client):
+        # Should have more appliances ON with lower power
+        assert on_count_low_power >= on_count_high_power
+
+    def test_subscription_info_endpoint(self, client, mock_tibber):
         """Test subscription info endpoint returns expected data."""
-        with patch("price_driven_switch.__main__.tibber_instance") as mock_tibber:
-            mock_tibber.power_reading = 2500
-            mock_tibber.subscription_status = "Connected"
+        mock_tibber.power_reading = 2500
+        mock_tibber.subscription_status = "Connected"
 
-            response = client.get("/subscription_info")
-            assert response.status_code == 200
-            data = response.json()
-            assert data["power_reading"] == 2500
-            assert data["subscription_status"] == "Connected"
+        response = client.get("/subscription_info")
+        assert response.status_code == 200
+        data = response.json()
+        assert data["power_reading"] == 2500
+        assert data["subscription_status"] == "Connected"
 
-    def test_appliance_not_found_error(self, client, settings_dict_fixture):
+    def test_appliance_not_found_error(
+        self, client, settings_dict_fixture, use_settings, price_offset
+    ):
         """Test 404 error for non-existent appliance."""
-        with (
-            patch(
-                "price_driven_switch.__main__.load_settings_file",
-                return_value=settings_dict_fixture,
-            ),
-            patch("price_driven_switch.__main__.offset_now", return_value=0.5),
-        ):
-            response = client.get("/appliance/NonExistent_Appliance")
-            assert response.status_code == 404
-            assert "not found" in response.json()["detail"].lower()
+        use_settings(settings_dict_fixture)
+        price_offset.return_value = 0.5
+
+        response = client.get("/appliance/NonExistent_Appliance")
+        assert response.status_code == 404
+        assert "not found" in response.json()["detail"].lower()
 
 
 class TestDynamicSettingsIntegration:
@@ -176,127 +172,97 @@ class TestDynamicSettingsIntegration:
             },
         }
 
-    def test_setpoint_change_affects_api_response(self, base_settings):
+    def test_setpoint_change_affects_api_response(
+        self, base_settings, mock_tibber, use_settings, price_offset
+    ):
         """Test that changing setpoints affects API responses."""
         client = TestClient(app)
+        price_offset.return_value = 0.45
+        mock_tibber.power_reading = 1000
 
-        with (
-            patch("price_driven_switch.__main__.tibber_instance") as mock_tibber,
-            patch("price_driven_switch.__main__.offset_now", return_value=0.45),
-        ):
-            mock_tibber.power_reading = 1000
+        # Initial settings
+        use_settings(base_settings)
+        response1 = client.get("/api/")
+        state1 = response1.json()
 
-            # Initial settings
-            with patch(
-                "price_driven_switch.__main__.load_settings_file",
-                return_value=base_settings,
-            ):
-                response1 = client.get("/api/")
-                state1 = response1.json()
+        # Change setpoints
+        modified_settings = base_settings.copy()
+        modified_settings["Appliances"]["Boiler 1"]["Setpoint"] = 0.3  # Now OFF at 0.45
+        modified_settings["Appliances"]["Floor"]["Setpoint"] = 0.4  # Now ON at 0.45
 
-            # Change setpoints
-            modified_settings = base_settings.copy()
-            modified_settings["Appliances"]["Boiler 1"]["Setpoint"] = (
-                0.3  # Now OFF at 0.45
-            )
-            modified_settings["Appliances"]["Floor"]["Setpoint"] = 0.4  # Now ON at 0.45
+        use_settings(modified_settings)
+        response2 = client.get("/api/")
+        state2 = response2.json()
 
-            with patch(
-                "price_driven_switch.__main__.load_settings_file",
-                return_value=modified_settings,
-            ):
-                response2 = client.get("/api/")
-                state2 = response2.json()
+        # States should be different
+        assert state1 != state2
 
-            # States should be different
-            assert state1 != state2
-
-    def test_priority_change_affects_power_limiting(self, base_settings):
+    def test_priority_change_affects_power_limiting(
+        self, base_settings, mock_tibber, use_settings, price_offset
+    ):
         """Test that changing priorities affects which appliances stay on under power limits."""
         client = TestClient(app)
+        price_offset.return_value = 0.2  # All should be ON by price
+        mock_tibber.power_reading = 3500  # Over power limit
 
-        with (
-            patch("price_driven_switch.__main__.tibber_instance") as mock_tibber,
-            patch(
-                "price_driven_switch.__main__.offset_now", return_value=0.2
-            ),  # All should be ON by price
-        ):
-            mock_tibber.power_reading = 3500  # Over power limit
+        # Initial priorities: Boiler 1 (1), Boiler 2 (2), Floor (3)
+        use_settings(base_settings)
+        response1 = client.get("/api/")
+        response1.json()
 
-            # Initial priorities: Boiler 1 (1), Boiler 2 (2), Floor (3)
-            with patch(
-                "price_driven_switch.__main__.load_settings_file",
-                return_value=base_settings,
-            ):
-                response1 = client.get("/api/")
-                response1.json()
+        # Change priorities: Floor becomes highest priority
+        modified_settings = base_settings.copy()
+        modified_settings["Appliances"]["Floor"]["Priority"] = 1
+        modified_settings["Appliances"]["Boiler 1"]["Priority"] = 3
 
-            # Change priorities: Floor becomes highest priority
-            modified_settings = base_settings.copy()
-            modified_settings["Appliances"]["Floor"]["Priority"] = 1
-            modified_settings["Appliances"]["Boiler 1"]["Priority"] = 3
+        # Reset previous states to test priority change effect
+        global previous_switch_states
+        previous_switch_states = pd.DataFrame(
+            {
+                "Appliance": [],
+                "Power": [],
+                "Priority": [],
+                "on": [],
+            }
+        )
 
-            # Reset previous states to test priority change effect
-            global previous_switch_states
-            previous_switch_states = pd.DataFrame(
-                {
-                    "Appliance": [],
-                    "Power": [],
-                    "Priority": [],
-                    "on": [],
-                }
-            )
+        use_settings(modified_settings)
+        response2 = client.get("/api/")
+        response2.json()
 
-            with patch(
-                "price_driven_switch.__main__.load_settings_file",
-                return_value=modified_settings,
-            ):
-                response2 = client.get("/api/")
-                response2.json()
+        # Floor should be more likely to stay ON with higher priority
+        # This is a behavioral test - exact assertion depends on power calculations
 
-            # Floor should be more likely to stay ON with higher priority
-            # This is a behavioral test - exact assertion depends on power calculations
-
-    def test_power_limit_change_immediate_effect(self, base_settings):
+    def test_power_limit_change_immediate_effect(
+        self, base_settings, mock_tibber, use_settings, price_offset
+    ):
         """Test that changing power limits has immediate effect on API responses."""
         client = TestClient(app)
+        price_offset.return_value = 0.2  # All ON by price
+        mock_tibber.power_reading = 2800  # High consumption
 
-        with (
-            patch("price_driven_switch.__main__.tibber_instance") as mock_tibber,
-            patch(
-                "price_driven_switch.__main__.offset_now", return_value=0.2
-            ),  # All ON by price
-        ):
-            mock_tibber.power_reading = 2800  # High consumption
+        # Restrictive power limit
+        restrictive_settings = base_settings.copy()
+        restrictive_settings["Settings"]["MaxPower"] = 2.0
 
-            # Restrictive power limit
-            restrictive_settings = base_settings.copy()
-            restrictive_settings["Settings"]["MaxPower"] = 2.0
+        use_settings(restrictive_settings)
+        response1 = client.get("/api/")
+        state1 = response1.json()
+        on_count_restrictive = sum(state1.values())
 
-            with patch(
-                "price_driven_switch.__main__.load_settings_file",
-                return_value=restrictive_settings,
-            ):
-                response1 = client.get("/api/")
-                state1 = response1.json()
-                on_count_restrictive = sum(state1.values())
+        # Generous power limit
+        generous_settings = base_settings.copy()
+        generous_settings["Settings"]["MaxPower"] = 5.0
 
-            # Generous power limit
-            generous_settings = base_settings.copy()
-            generous_settings["Settings"]["MaxPower"] = 5.0
+        use_settings(generous_settings)
+        response2 = client.get("/api/")
+        state2 = response2.json()
+        on_count_generous = sum(state2.values())
 
-            with patch(
-                "price_driven_switch.__main__.load_settings_file",
-                return_value=generous_settings,
-            ):
-                response2 = client.get("/api/")
-                state2 = response2.json()
-                on_count_generous = sum(state2.values())
+        # Should have more appliances ON with higher power limit
+        assert on_count_generous >= on_count_restrictive
 
-            # Should have more appliances ON with higher power limit
-            assert on_count_generous >= on_count_restrictive
-
-    def test_appliance_addition_removal(self):
+    def test_appliance_addition_removal(self, mock_tibber, use_settings, price_offset):
         """Test adding and removing appliances from configuration."""
         client = TestClient(app)
 
@@ -307,77 +273,65 @@ class TestDynamicSettingsIntegration:
             "Settings": {"MaxPower": 3.0, "Timezone": "Europe/Oslo"},
         }
 
-        with (
-            patch("price_driven_switch.__main__.tibber_instance") as mock_tibber,
-            patch("price_driven_switch.__main__.offset_now", return_value=0.2),
-        ):
-            mock_tibber.power_reading = 1000
+        price_offset.return_value = 0.2
+        mock_tibber.power_reading = 1000
 
-            # Initial configuration with one appliance
-            with patch(
-                "price_driven_switch.__main__.load_settings_file",
-                return_value=base_settings,
-            ):
-                response1 = client.get("/api/")
-                state1 = response1.json()
-                assert len(state1) == 1
+        # Initial configuration with one appliance
+        use_settings(base_settings)
+        response1 = client.get("/api/")
+        state1 = response1.json()
+        assert len(state1) == 1
 
-            # Add another appliance
-            extended_settings = base_settings.copy()
-            extended_settings["Appliances"]["Floor"] = {
-                "Power": 1.0,
-                "Priority": 2,
-                "Setpoint": 0.3,
-            }
+        # Add another appliance
+        extended_settings = base_settings.copy()
+        extended_settings["Appliances"]["Floor"] = {
+            "Power": 1.0,
+            "Priority": 2,
+            "Setpoint": 0.3,
+        }
 
-            with patch(
-                "price_driven_switch.__main__.load_settings_file",
-                return_value=extended_settings,
-            ):
-                response2 = client.get("/api/")
-                state2 = response2.json()
-                assert len(state2) == 2
-                assert "Floor" in state2
+        use_settings(extended_settings)
+        response2 = client.get("/api/")
+        state2 = response2.json()
+        assert len(state2) == 2
+        assert "Floor" in state2
 
-    def test_rapid_settings_changes(self, base_settings):
+    def test_rapid_settings_changes(
+        self, base_settings, mock_tibber, use_settings, price_offset
+    ):
         """Test system stability with rapid settings changes."""
         client = TestClient(app)
+        price_offset.return_value = 0.5
+        mock_tibber.power_reading = 2000
 
-        with (
-            patch("price_driven_switch.__main__.tibber_instance") as mock_tibber,
-            patch("price_driven_switch.__main__.offset_now", return_value=0.5),
-        ):
-            mock_tibber.power_reading = 2000
+        # Make multiple rapid API calls with different settings
+        settings_variants = []
+        for i in range(5):
+            variant = base_settings.copy()
+            variant["Settings"]["MaxPower"] = 2.0 + i * 0.5
+            variant["Appliances"]["Boiler 1"]["Setpoint"] = 0.3 + i * 0.05
+            settings_variants.append(variant)
 
-            # Make multiple rapid API calls with different settings
-            settings_variants = []
-            for i in range(5):
-                variant = base_settings.copy()
-                variant["Settings"]["MaxPower"] = 2.0 + i * 0.5
-                variant["Appliances"]["Boiler 1"]["Setpoint"] = 0.3 + i * 0.05
-                settings_variants.append(variant)
+        responses = []
+        for settings in settings_variants:
+            use_settings(settings)
+            response = client.get("/api/")
+            assert response.status_code == 200
+            responses.append(response.json())
 
-            responses = []
-            for settings in settings_variants:
-                with patch(
-                    "price_driven_switch.__main__.load_settings_file",
-                    return_value=settings,
-                ):
-                    response = client.get("/api/")
-                    assert response.status_code == 200
-                    responses.append(response.json())
-
-            # All calls should succeed and return valid states
-            for response_data in responses:
-                assert isinstance(response_data, dict)
-                for value in response_data.values():
-                    assert value in [0, 1]
+        # All calls should succeed and return valid states
+        for response_data in responses:
+            assert isinstance(response_data, dict)
+            for value in response_data.values():
+                assert value in [0, 1]
 
 
 class TestComplexIntegrationScenarios:
     """Test complex scenarios combining multiple integration aspects."""
 
-    def test_daily_price_cycle_simulation(self):
+    def test_daily_price_cycle_simulation(
+        self, mock_tibber, use_settings, price_offset
+    ):
         """Simulate a daily price cycle with varying power consumption."""
         client = TestClient(app)
 
@@ -425,26 +379,16 @@ class TestComplexIntegrationScenarios:
         ]
 
         results = {}
-        with patch("price_driven_switch.__main__.tibber_instance") as mock_tibber:
-            for scenario in scenarios:
-                mock_tibber.power_reading = scenario["power"]
-
-                with (
-                    patch(
-                        "price_driven_switch.__main__.load_settings_file",
-                        return_value=settings,
-                    ),
-                    patch(
-                        "price_driven_switch.__main__.offset_now",
-                        return_value=scenario["offset"],
-                    ),
-                ):
-                    response = client.get("/api/")
-                    results[scenario["time"]] = {
-                        "states": response.json(),
-                        "on_count": sum(response.json().values()),
-                        "scenario": scenario,
-                    }
+        use_settings(settings)
+        for scenario in scenarios:
+            mock_tibber.power_reading = scenario["power"]
+            price_offset.return_value = scenario["offset"]
+            response = client.get("/api/")
+            results[scenario["time"]] = {
+                "states": response.json(),
+                "on_count": sum(response.json().values()),
+                "scenario": scenario,
+            }
 
         # Verify that cheap periods allow more appliances
         night_on = results["night"]["on_count"]
@@ -458,7 +402,9 @@ class TestComplexIntegrationScenarios:
             night_on >= evening_on
         )  # Night should have more appliances on than evening
 
-    def test_grid_overload_recovery_scenario(self):
+    def test_grid_overload_recovery_scenario(
+        self, mock_tibber, use_settings, price_offset
+    ):
         """Test scenario where grid is overloaded and then recovers."""
         client = TestClient(app)
 
@@ -483,27 +429,18 @@ class TestComplexIntegrationScenarios:
         power_readings = [8000, 6000, 3500, 2000, 1500, 1000]  # Decreasing consumption
 
         results = []
-        with patch("price_driven_switch.__main__.tibber_instance") as mock_tibber:
-            for power_reading in power_readings:
-                mock_tibber.power_reading = power_reading
-
-                with (
-                    patch(
-                        "price_driven_switch.__main__.load_settings_file",
-                        return_value=settings,
-                    ),
-                    patch(
-                        "price_driven_switch.__main__.offset_now", return_value=0.3
-                    ),  # Cheap electricity
-                ):
-                    response = client.get("/api/")
-                    results.append(
-                        {
-                            "power_reading": power_reading,
-                            "states": response.json(),
-                            "on_count": sum(response.json().values()),
-                        }
-                    )
+        use_settings(settings)
+        price_offset.return_value = 0.3  # Cheap electricity
+        for power_reading in power_readings:
+            mock_tibber.power_reading = power_reading
+            response = client.get("/api/")
+            results.append(
+                {
+                    "power_reading": power_reading,
+                    "states": response.json(),
+                    "on_count": sum(response.json().values()),
+                }
+            )
 
         # Should see gradual recovery (more appliances turning on as power decreases)
         on_counts = [r["on_count"] for r in results]
@@ -517,7 +454,9 @@ class TestComplexIntegrationScenarios:
         # Final state should be reasonable for the final power reading
         assert on_counts[-1] >= 0  # Basic sanity check
 
-    def test_mixed_price_power_priority_scenario(self):
+    def test_mixed_price_power_priority_scenario(
+        self, mock_tibber, use_settings, price_offset
+    ):
         """Test complex scenario with mixed price and power constraints."""
         client = TestClient(app)
 
@@ -547,30 +486,19 @@ class TestComplexIntegrationScenarios:
             {"offset": 0.9, "description": "Very expensive - most should be off"},
         ]
 
-        with patch("price_driven_switch.__main__.tibber_instance") as mock_tibber:
-            mock_tibber.power_reading = 2500  # Moderate consumption
+        mock_tibber.power_reading = 2500  # Moderate consumption
+        use_settings(settings)
 
-            for test_case in test_cases:
-                with (
-                    patch(
-                        "price_driven_switch.__main__.load_settings_file",
-                        return_value=settings,
-                    ),
-                    patch(
-                        "price_driven_switch.__main__.offset_now",
-                        return_value=test_case["offset"],
-                    ),
-                ):
-                    response = client.get("/api/")
-                    states = response.json()
+        for test_case in test_cases:
+            price_offset.return_value = test_case["offset"]
+            response = client.get("/api/")
+            states = response.json()
 
-                    # Get price-only states for comparison
-                    price_response = client.get("/previous_setpoints")
-                    price_states = price_response.json()
+            # Get price-only states for comparison
+            price_response = client.get("/previous_setpoints")
+            price_states = price_response.json()
 
-                    # Power-limited states should be subset of price states
-                    for appliance, power_state in states.items():
-                        if power_state == 1:
-                            assert (
-                                price_states[appliance] == 1
-                            )  # If on, price must allow it
+            # Power-limited states should be subset of price states
+            for appliance, power_state in states.items():
+                if power_state == 1:
+                    assert price_states[appliance] == 1  # If on, price must allow it
