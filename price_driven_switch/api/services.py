@@ -52,35 +52,40 @@ def limit_and_record(
     Shared by `/api/` (`log_start=True`) and `/appliance/{name}`. The result is
     stored as the previous states before the caller looks anything up, so an
     unknown appliance (404) still updates them.
+
+    Concurrent requests are serialised on `state.switch_states_lock`, and
+    `limit_power` gets a copy of the previous states (it mutates its input), so
+    a frame already returned to an earlier request is never rewritten.
     """
     power_reading = tibber.power_reading if tibber else 0
     current_power_limit = power_limit(settings)
     current_offset = state.last_price_offset
 
-    if log_start:
-        # Log start of decision process
-        structured_logger.log_power_limit_start(
-            power_reading, current_power_limit, state.previous_switch_states
+    with state.switch_states_lock:
+        if log_start:
+            # Log start of decision process
+            structured_logger.log_power_limit_start(
+                power_reading, current_power_limit, state.previous_switch_states
+            )
+
+        limited_states = limit_power(
+            switch_states=price_states,
+            power_limit=current_power_limit,
+            prev_states=state.previous_switch_states.copy(),
+            power_now=power_reading,
         )
 
-    limited_states = limit_power(
-        switch_states=price_states,
-        power_limit=current_power_limit,
-        prev_states=state.previous_switch_states,
-        power_now=power_reading,
-    )
+        # Log comprehensive summary of the decision
+        log_switch_decision_summary(
+            price_states,
+            limited_states,
+            power_reading,
+            current_power_limit,
+            current_offset,
+        )
 
-    # Log comprehensive summary of the decision
-    log_switch_decision_summary(
-        price_states,
-        limited_states,
-        power_reading,
-        current_power_limit,
-        current_offset,
-    )
-
-    state.previous_switch_states = limited_states
-    return limited_states
+        state.previous_switch_states = limited_states
+        return limited_states
 
 
 def create_on_status_dict(switches_df: pd.DataFrame) -> dict[Hashable | None, int]:

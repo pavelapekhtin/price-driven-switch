@@ -1,10 +1,12 @@
 import re
+from datetime import date, timedelta
 from typing import Any
 
 import streamlit as st
 
 from price_driven_switch.backend.configuration import load_settings_file
 from price_driven_switch.frontend.st_functions import (
+    describe_grid_rent,
     format_switch_states,
     get_power_reading,
     get_prev_setpoints_json,
@@ -19,6 +21,10 @@ grid_rent_info = load_settings_file().get("Settings", {}).get("GridRent", {})
 include_grid_rent = (
     load_settings_file().get("Settings", {}).get("IncludeGridRent", True)
 )
+if include_grid_rent and grid_rent_info:
+    today = date.today()
+    st.caption(describe_grid_rent(today, grid_rent_info))
+    st.caption(describe_grid_rent(today + timedelta(days=1), grid_rent_info))
 
 # show subscription status, power now, power limit if power limit logic is enabled
 if power_limit > 0:

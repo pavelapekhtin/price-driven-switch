@@ -1,4 +1,19 @@
-from datetime import datetime, timedelta
+"""Grid rent (nettleie) added on top of the spot price.
+
+The grid-rent config (``Settings.GridRent``) holds a base tariff in the flat
+layout ``{JanMar: {Day, Night}, AprDec: {Day, Night}}`` with the night window
+22:00-06:00. It may also hold ``Periods``: a list of date-effective tariffs, each
+``{ValidFrom, NightStart, NightEnd, JanMar: {...}, AprDec: {...}}``. For a given
+hour the period with the latest ``ValidFrom`` on or before that date applies;
+before the first period the base tariff applies. Weekends and Norwegian
+holidays count as night all day in every period.
+"""
+
+from datetime import date, datetime, timedelta
+from typing import Any
+
+DEFAULT_NIGHT_START = 22
+DEFAULT_NIGHT_END = 6
 
 
 def calculate_easter_sunday(year: int) -> datetime:
@@ -94,9 +109,56 @@ def is_weekend_or_holiday(date: datetime) -> bool:
     return any(date.date() == holiday.date() for holiday in easter_holidays)
 
 
-def is_night_time(hour: int) -> bool:
-    """Check if the given hour is during night time (22:00-06:00)."""
-    return hour >= 22 or hour < 6
+def is_night_time(
+    hour: int,
+    night_start: int = DEFAULT_NIGHT_START,
+    night_end: int = DEFAULT_NIGHT_END,
+) -> bool:
+    """Check if the hour falls in the night window [night_start, night_end).
+
+    The window wraps past midnight when night_start > night_end (e.g. 20-08).
+    """
+    if night_start > night_end:
+        return hour >= night_start or hour < night_end
+    return night_start <= hour < night_end
+
+
+def _to_date(value: Any) -> date:
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    return date.fromisoformat(str(value))
+
+
+def get_active_tariff(moment: datetime, grid_rent_config: dict) -> dict:
+    """Return the tariff that applies at ``moment``.
+
+    The result has ``ValidFrom`` (``None`` for the base tariff), ``NightStart``,
+    ``NightEnd``, ``JanMar`` and ``AprDec``.
+    """
+    active: dict = {
+        "ValidFrom": None,
+        "NightStart": DEFAULT_NIGHT_START,
+        "NightEnd": DEFAULT_NIGHT_END,
+        "JanMar": grid_rent_config.get("JanMar"),
+        "AprDec": grid_rent_config.get("AprDec"),
+    }
+    day = moment.date()
+    for period in grid_rent_config.get("Periods", []) or []:
+        valid_from = _to_date(period["ValidFrom"])
+        if valid_from > day:
+            continue
+        if active["ValidFrom"] is not None and valid_from < active["ValidFrom"]:
+            continue
+        active = {
+            "ValidFrom": valid_from,
+            "NightStart": int(period.get("NightStart", DEFAULT_NIGHT_START)),
+            "NightEnd": int(period.get("NightEnd", DEFAULT_NIGHT_END)),
+            "JanMar": period["JanMar"],
+            "AprDec": period["AprDec"],
+        }
+    return active
 
 
 def get_grid_rent_rate(date: datetime, grid_rent_config: dict) -> float:
@@ -110,16 +172,19 @@ def get_grid_rent_rate(date: datetime, grid_rent_config: dict) -> float:
     Returns:
         Grid rent rate in øre/kWh
     """
+    tariff = get_active_tariff(date, grid_rent_config)
+
     # Determine season
     season = "JanMar" if date.month in [1, 2, 3] else "AprDec"
 
     # Determine if it's night/weekend or day
-    if is_weekend_or_holiday(date) or is_night_time(date.hour):
+    night = is_night_time(date.hour, tariff["NightStart"], tariff["NightEnd"])
+    if is_weekend_or_holiday(date) or night:
         rate_type = "Night"
     else:
         rate_type = "Day"
 
-    return grid_rent_config[season][rate_type]
+    return tariff[season][rate_type]
 
 
 def add_grid_rent_to_prices(

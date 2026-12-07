@@ -3,6 +3,7 @@ import logging
 import os
 import threading
 from copy import deepcopy
+from datetime import date
 from shutil import move
 from tempfile import NamedTemporaryFile
 from typing import Any
@@ -29,6 +30,17 @@ default_settings_toml = {
         "GridRent": {
             "JanMar": {"Day": 50.94, "Night": 38.21},
             "AprDec": {"Day": 59.86, "Night": 47.13},
+            # Date-effective tariffs (see backend/grid_rent.py). New installs get
+            # BKK's 2027 tariff; existing files are never given one automatically.
+            "Periods": [
+                {
+                    "ValidFrom": "2027-01-01",
+                    "NightStart": 20,
+                    "NightEnd": 8,
+                    "JanMar": {"Day": 60.0, "Night": 30.0},
+                    "AprDec": {"Day": 60.0, "Night": 30.0},
+                }
+            ],
         },
     },
 }
@@ -161,15 +173,38 @@ class Appliance(BaseModel):
     Setpoint: float = Field(..., ge=0, le=1)  # Setpoint must be between 0 and 1
 
 
+class GridRentRates(BaseModel):
+    Day: float
+    Night: float
+
+
+class GridRentPeriod(BaseModel):
+    """A tariff that applies from ValidFrom until the next period starts."""
+
+    ValidFrom: date
+    NightStart: int = Field(default=22, ge=0, le=23)
+    NightEnd: int = Field(default=6, ge=0, le=23)
+    JanMar: GridRentRates
+    AprDec: GridRentRates
+
+
+class GridRentConfig(BaseModel):
+    """Base tariff (night 22-06, applies before the first period) plus periods."""
+
+    JanMar: GridRentRates
+    AprDec: GridRentRates
+    Periods: list[GridRentPeriod] = []
+
+
 class Settings(BaseModel):
     MaxPower: float = Field(..., ge=0)
     Timezone: str
     IncludeGridRent: bool = True
-    GridRent: dict[str, dict[str, float]] = Field(
-        default={
-            "JanMar": {"Day": 50.94, "Night": 38.21},
-            "AprDec": {"Day": 59.86, "Night": 47.13},
-        }
+    GridRent: GridRentConfig = Field(
+        default=GridRentConfig(
+            JanMar=GridRentRates(Day=50.94, Night=38.21),
+            AprDec=GridRentRates(Day=59.86, Night=47.13),
+        )
     )
     UseNorgespris: bool = False
     NorgesprisRate: float = Field(default=50.0, ge=0)

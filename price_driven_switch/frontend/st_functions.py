@@ -1,5 +1,5 @@
 import os
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
 import pandas as pd
@@ -14,6 +14,7 @@ from price_driven_switch.backend.configuration import (
     save_settings,
     update_max_power,
 )
+from price_driven_switch.backend.grid_rent import get_active_tariff
 from price_driven_switch.backend.switch_logic import load_appliances_df
 from price_driven_switch.backend.tibber_connection import TibberConnection
 
@@ -412,18 +413,110 @@ def update_grid_rent_settings(
     jan_mar_night: float,
     apr_dec_day: float,
     apr_dec_night: float,
+    periods: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Update grid rent settings in the configuration."""
+    """Update grid rent settings in the configuration.
+
+    The rates given are the base tariff. ``periods`` replaces the dated tariff
+    periods; ``None`` keeps the existing ones.
+    """
     if "Settings" not in original_dict:
         original_dict["Settings"] = {}
 
-    original_dict["Settings"]["IncludeGridRent"] = include_grid_rent
-    original_dict["Settings"]["GridRent"] = {
+    if periods is None:
+        current = original_dict["Settings"].get("GridRent", {})
+        periods = current.get("Periods", []) if isinstance(current, dict) else []
+
+    grid_rent: dict[str, Any] = {
         "JanMar": {"Day": jan_mar_day, "Night": jan_mar_night},
         "AprDec": {"Day": apr_dec_day, "Night": apr_dec_night},
     }
+    if periods:
+        grid_rent["Periods"] = periods
+
+    original_dict["Settings"]["IncludeGridRent"] = include_grid_rent
+    original_dict["Settings"]["GridRent"] = grid_rent
 
     return original_dict
+
+
+def describe_grid_rent(day: date, grid_rent_config: dict[str, Any]) -> str:
+    """One-line summary of the grid-rent tariff that applies on ``day``."""
+    tariff = get_active_tariff(
+        datetime.combine(day, datetime.min.time()), grid_rent_config
+    )
+    rates = tariff["JanMar"] if day.month in (1, 2, 3) else tariff["AprDec"]
+    source = (
+        "base tariff"
+        if tariff["ValidFrom"] is None
+        else f"tariff from {tariff['ValidFrom'].isoformat()}"
+    )
+    return (
+        f"Grid rent {day.isoformat()}: {source}, "
+        f"night {tariff['NightStart']:02d}:00-{tariff['NightEnd']:02d}:00, "
+        f"day {float(rates['Day']):.2f} / night {float(rates['Night']):.2f} øre/kWh"
+    )
+
+
+PERIOD_COLUMNS = {
+    "Jan-Mar day": ("JanMar", "Day"),
+    "Jan-Mar night": ("JanMar", "Night"),
+    "Apr-Dec day": ("AprDec", "Day"),
+    "Apr-Dec night": ("AprDec", "Night"),
+}
+
+
+def grid_rent_periods_to_rows(periods: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Flatten tariff periods into rows for the Settings-page table editor."""
+    rows = []
+    for period in periods:
+        valid_from = period["ValidFrom"]
+        row: dict[str, Any] = {
+            "Valid from": valid_from
+            if isinstance(valid_from, date)
+            else date.fromisoformat(str(valid_from)),
+            "Night start (h)": int(period.get("NightStart", 22)),
+            "Night end (h)": int(period.get("NightEnd", 6)),
+        }
+        for column, (season, rate) in PERIOD_COLUMNS.items():
+            row[column] = float(period[season][rate])
+        rows.append(row)
+    return rows
+
+
+def _is_blank(value: Any) -> bool:
+    return value is None or value == "" or bool(pd.isna(value))
+
+
+def grid_rent_periods_from_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Turn table-editor rows back into tariff periods, sorted by ValidFrom.
+
+    Rows without a valid-from date are dropped; blank night hours fall back to
+    22-06 and blank rates to 0.
+    """
+    periods = []
+    for row in rows:
+        valid_from = row.get("Valid from")
+        if _is_blank(valid_from):
+            continue
+        if isinstance(valid_from, datetime):
+            valid_from = valid_from.date()
+        if not isinstance(valid_from, date):
+            valid_from = date.fromisoformat(str(valid_from))
+        night_start = row.get("Night start (h)")
+        night_end = row.get("Night end (h)")
+        period: dict[str, Any] = {
+            "ValidFrom": valid_from.isoformat(),
+            "NightStart": 22 if _is_blank(night_start) else int(night_start),
+            "NightEnd": 6 if _is_blank(night_end) else int(night_end),
+            "JanMar": {},
+            "AprDec": {},
+        }
+        for column, (season, rate) in PERIOD_COLUMNS.items():
+            value = row.get(column)
+            period[season][rate] = 0.0 if _is_blank(value) else float(value)
+        periods.append(period)
+    return sorted(periods, key=lambda p: p["ValidFrom"])
 
 
 def update_norgespris_settings(
@@ -464,7 +557,11 @@ def grid_rent_configuration() -> None:
         },
     )
 
-    st.write("**Grid Rent Rates (øre/kWh)**")
+    st.write("**Base tariff (øre/kWh)**")
+    st.caption(
+        "Applies to dates before the first dated tariff period below. "
+        "Night is 22:00-06:00; weekends and holidays use the night rate."
+    )
 
     col1, col2 = st.columns(2)
 
@@ -502,6 +599,49 @@ def grid_rent_configuration() -> None:
             format="%.2f",
         )
 
+    st.write("**Dated tariff periods (øre/kWh)**")
+    st.caption(
+        "Each period applies from its valid-from date until the next one starts. "
+        "The night window runs from night start to night end (e.g. 20 to 8 = "
+        "20:00-08:00); weekends and holidays use the night rate all day. "
+        "Use the same rates in both seasons if your tariff has no seasonal split."
+    )
+    current_periods = grid_rent_periods_from_rows(
+        grid_rent_periods_to_rows(grid_rent.get("Periods", []) or [])
+    )
+    hour_column = {"min_value": 0, "max_value": 23, "step": 1, "format": "%d"}
+    rate_column = {"min_value": 0.0, "step": 0.01, "format": "%.2f"}
+    edited_rows = st.data_editor(
+        pd.DataFrame(
+            grid_rent_periods_to_rows(current_periods),
+            columns=[
+                "Valid from",
+                "Night start (h)",
+                "Night end (h)",
+                *list(PERIOD_COLUMNS),
+            ],
+        ),
+        key="grid_rent_periods_editor",
+        num_rows="dynamic",
+        hide_index=True,
+        column_config={
+            "Valid from": st.column_config.DateColumn(
+                "Valid from", format="YYYY-MM-DD", required=True
+            ),
+            "Night start (h)": st.column_config.NumberColumn(
+                "Night start (h)", default=22, **hour_column
+            ),
+            "Night end (h)": st.column_config.NumberColumn(
+                "Night end (h)", default=6, **hour_column
+            ),
+            **{
+                column: st.column_config.NumberColumn(column, **rate_column)
+                for column in PERIOD_COLUMNS
+            },
+        },
+    )
+    periods = grid_rent_periods_from_rows(edited_rows.to_dict("records"))
+
     # Save settings if any values changed
     current_grid_rent = current_settings.get("GridRent", {})
     if (
@@ -510,6 +650,7 @@ def grid_rent_configuration() -> None:
         or jan_mar_night != current_grid_rent.get("JanMar", {}).get("Night", 38.21)
         or apr_dec_day != current_grid_rent.get("AprDec", {}).get("Day", 59.86)
         or apr_dec_night != current_grid_rent.get("AprDec", {}).get("Night", 47.13)
+        or periods != current_periods
     ):
         new_settings = update_grid_rent_settings(
             settings.copy(),
@@ -518,6 +659,7 @@ def grid_rent_configuration() -> None:
             jan_mar_night,
             apr_dec_day,
             apr_dec_night,
+            periods=periods,
         )
         save_settings(new_settings)
         st.success("Grid rent settings updated!")

@@ -1,4 +1,5 @@
 import asyncio
+import threading
 from dataclasses import dataclass, field
 
 import pandas as pd
@@ -27,3 +28,7 @@ class AppState:
     # power based then
     previous_switch_states: pd.DataFrame = field(default_factory=empty_switch_states)
     last_price_offset: float = 0.5  # Cache for price offset used in logging
+    # Serialises read-limit-replace of previous_switch_states across concurrent
+    # requests. A threading lock (not asyncio) because limit_and_record is sync
+    # and never awaits while holding it.
+    switch_states_lock: threading.Lock = field(default_factory=threading.Lock)
