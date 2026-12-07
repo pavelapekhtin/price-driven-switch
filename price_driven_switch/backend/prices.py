@@ -1,15 +1,17 @@
-from datetime import datetime
+from collections import defaultdict
+from datetime import datetime, timedelta
 
 from price_driven_switch.backend.configuration import load_settings_file
 from price_driven_switch.backend.grid_rent import add_grid_rent_to_prices
 
 
 class Prices:
-    def __init__(self, price_dict: dict) -> None:
+    def __init__(self, price_dict: dict, settings: dict | None = None) -> None:
         self.price_dict = price_dict
-        self.settings = load_settings_file()
+        self.settings = settings if settings is not None else load_settings_file()
 
-    def _interleave_hours(self, hours: list[int]) -> list[int]:
+    @staticmethod
+    def _interleave_hours(hours: list[int]) -> list[int]:
         """Reorder hours to maximize spacing when selected sequentially.
 
         Uses binary tree traversal to distribute hours evenly.
@@ -37,35 +39,28 @@ class Prices:
 
         return result
 
-    @property
-    def offset_now(self) -> float:
-        hour_now = self._hour_now()
-        today_prices = self.today_prices
+    @classmethod
+    def hour_offsets(cls, prices: list[float]) -> list[float]:
+        """Offset (0-1) of every hour: its position among the day's sorted prices.
 
-        # Group hours by price
-        from collections import defaultdict
-
+        Equal prices are interleaved so tied hours spread over the day. An
+        appliance is on in an hour when its Setpoint is >= the hour's offset.
+        """
         price_groups: dict[float, list[int]] = defaultdict(list)
-        for hour, price in enumerate(today_prices):
+        for hour, price in enumerate(prices):
             price_groups[price].append(hour)
 
-        # Build sorted list with interleaved hours within each price tier
-        sorted_pairs = []
+        offsets = [0.0] * len(prices)
+        position = 0
         for price in sorted(price_groups.keys()):
-            hours = price_groups[price]
-            interleaved = self._interleave_hours(hours)
-            for hour in interleaved:
-                sorted_pairs.append((hour, price))
+            for hour in cls._interleave_hours(price_groups[price]):
+                offsets[hour] = position / 23
+                position += 1
+        return offsets
 
-        # Find the position of current hour in the sorted list
-        position = next(
-            i for i, (hour, _) in enumerate(sorted_pairs) if hour == hour_now
-        )
-
-        # Determine the offset based on the position
-        offset = position / 23
-
-        return offset
+    @property
+    def offset_now(self) -> float:
+        return self.hour_offsets(self.today_prices)[self._hour_now()]
 
     def get_price_at_offset_today(self, offset: float) -> float:
         return self.get_price_of_the_offset(self.today_prices, offset)
@@ -87,8 +82,6 @@ class Prices:
             raise ValueError("Offset must be between 0 and 1.")
 
         # Group hours by price and interleave to match offset_now logic
-        from collections import defaultdict
-
         price_groups: dict[float, list[int]] = defaultdict(list)
         for hour, price in enumerate(prices):
             price_groups[price].append(hour)
@@ -120,49 +113,33 @@ class Prices:
 
     @property
     def today_prices(self) -> list[float]:
-        settings = self.settings.get("Settings", {})
-
-        # If Norgespris is enabled, use fixed prices
-        if settings.get("UseNorgespris", False):
-            norgespris_rate = settings.get("NorgesprisRate", 50.0)
-            # Convert from øre to NOK to match Tibber API format
-            base_prices = [norgespris_rate / 100.0] * 24
-        else:
-            base_prices = self._load_prices("today")
-
-        # Add grid rent if enabled
-        if settings.get("IncludeGridRent", True):
-            grid_rent_config = settings.get("GridRent", {})
-            today_date = datetime.now().replace(
-                hour=0, minute=0, second=0, microsecond=0
-            )
-            return add_grid_rent_to_prices(base_prices, today_date, grid_rent_config)
-        return base_prices
+        return self._with_grid_rent(self.energy_prices("today"), 0)
 
     @property
     def tomo_prices(self) -> list[float]:
-        settings = self.settings.get("Settings", {})
+        return self._with_grid_rent(self.energy_prices("tomorrow"), 1)
 
-        # If Norgespris is enabled, use fixed prices
+    def spot_prices(self, today_tomo: str) -> list[float]:
+        """Spot prices (NOK/kWh) Tibber published for "today" or "tomorrow"."""
+        return self._load_prices(today_tomo)
+
+    def energy_prices(self, today_tomo: str) -> list[float]:
+        """Energy part of the price (NOK/kWh): the Norgespris rate or spot."""
+        settings = self.settings.get("Settings", {})
         if settings.get("UseNorgespris", False):
             norgespris_rate = settings.get("NorgesprisRate", 50.0)
             # Convert from øre to NOK to match Tibber API format
-            base_prices = [norgespris_rate / 100.0] * 24
-        else:
-            base_prices = self._load_prices("tomorrow")
+            return [norgespris_rate / 100.0] * 24
+        return self._load_prices(today_tomo)
 
-        # Add grid rent if enabled
-        if settings.get("IncludeGridRent", True):
-            grid_rent_config = settings.get("GridRent", {})
-            tomorrow_date = datetime.now().replace(
-                hour=0, minute=0, second=0, microsecond=0
-            )
-            # Add one day to get tomorrow
-            from datetime import timedelta
-
-            tomorrow_date += timedelta(days=1)
-            return add_grid_rent_to_prices(base_prices, tomorrow_date, grid_rent_config)
-        return base_prices
+    def _with_grid_rent(self, base_prices: list[float], days_ahead: int) -> list[float]:
+        settings = self.settings.get("Settings", {})
+        if not settings.get("IncludeGridRent", True):
+            return base_prices
+        day = datetime.now().replace(
+            hour=0, minute=0, second=0, microsecond=0
+        ) + timedelta(days=days_ahead)
+        return add_grid_rent_to_prices(base_prices, day, settings.get("GridRent", {}))
 
     def _load_prices(self, today_tomo: str) -> list[float]:
         api_dict = self.price_dict

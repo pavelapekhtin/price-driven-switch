@@ -1,10 +1,11 @@
 from collections.abc import Hashable
+from datetime import datetime
 from typing import Any, Protocol
 
 import pandas as pd
 from fastapi import HTTPException
 
-from price_driven_switch.api.state import AppState
+from price_driven_switch.api.state import AppState, LimitingEvent
 from price_driven_switch.backend.logging_utils import (
     log_switch_decision_summary,
     structured_logger,
@@ -61,6 +62,10 @@ def limit_and_record(
     current_power_limit = power_limit(settings)
     current_offset = state.last_price_offset
 
+    # limit_power may switch rows of price_states off in place; note first
+    # which appliances the price rule wanted on.
+    price_on = [str(name) for name, row in price_states.iterrows() if bool(row["on"])]
+
     with state.switch_states_lock:
         if log_start:
             # Log start of decision process
@@ -85,7 +90,32 @@ def limit_and_record(
         )
 
         state.previous_switch_states = limited_states
+        record_decision(state, price_on, limited_states, power_reading, settings)
         return limited_states
+
+
+def record_decision(
+    state: AppState,
+    price_on: list[str],
+    limited_states: pd.DataFrame,
+    power_reading: int,
+    settings: dict[str, Any],
+) -> None:
+    """Remember when the last decision ran and what power limiting held off."""
+    now = datetime.now()
+    state.last_decision_at = now
+    held_off = [
+        name
+        for name in price_on
+        if name in limited_states.index and not bool(limited_states.at[name, "on"])
+    ]
+    if held_off:
+        state.last_limiting_event = LimitingEvent(
+            at=now,
+            power_w=int(power_reading),
+            budget_kw=float(power_limit(settings)),
+            held_off=held_off,
+        )
 
 
 def create_on_status_dict(switches_df: pd.DataFrame) -> dict[Hashable | None, int]:

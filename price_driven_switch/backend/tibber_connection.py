@@ -1,4 +1,5 @@
 import os
+from datetime import datetime
 
 import aiohttp
 import tibber
@@ -75,6 +76,7 @@ class TibberRealtimeConnection:
         self.api_token = api_token
         self.power_reading: int = 0
         self.subscription_status: bool = False
+        self.last_reading_at: datetime | None = None
         self.tibber_connection: tibber.Tibber | None = None
         self.home: TibberHome | None = None
         self.session: aiohttp.ClientSession | None = None
@@ -98,6 +100,7 @@ class TibberRealtimeConnection:
         if live_measurement:
             self.power_reading = live_measurement.get("power")
             self.subscription_status = True
+            self.last_reading_at = datetime.now()
             logger.debug(f"Power reading: {self.power_reading}")
         else:
             self.subscription_status = False

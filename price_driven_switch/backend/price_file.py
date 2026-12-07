@@ -27,6 +27,19 @@ class PriceFile:
             if self._check_out_of_date(file_date):
                 self._write_prices_file(await self._load_prices_from_server())
 
+    def cached(self) -> tuple[dt.datetime | None, dict]:
+        """The cached prices and when they were fetched, without calling Tibber.
+
+        ``(None, {})`` when there is no cache file yet.
+        """
+        if not os.path.exists(self.path):
+            return None, {}
+        file_date, api_dict = self._load_price_file()
+        fetched_at = (
+            dt.datetime.strptime(file_date, "%Y-%m-%d %H:%M") if file_date else None
+        )
+        return fetched_at, api_dict or {}
+
     def _check_out_of_date(self, date: str) -> bool:
         file_date = dt.datetime.strptime(date, "%Y-%m-%d %H:%M")
         time_now = dt.datetime.now()
