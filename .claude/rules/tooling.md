@@ -15,7 +15,7 @@ uv run cz bump --dry-run      # preview next SemVer version
 
 - Python target is **3.11** (`.python-version`); ruff `target-version = "py311"`.
 - Config: `pyproject.toml` (ruff, commitizen), `pytest.ini` (markers `unit`/`integration`/`e2e`/`failing`). `make help` lists shortcuts.
-- CI: `.github/workflows/ci.yml` runs `uv sync --locked` → ruff check → ruff format --check → `pytest -m unit` on push/PR to `staging` and `main`. `test-and-publish.yml` builds the Docker images on tag push.
+- CI: `.github/workflows/ci.yml` runs `uv sync --locked` → ruff check → ruff format --check → full `uv run pytest` (unit, integration, acceptance, frontend; all mock Tibber) on push/PR to `staging` and `main`. `test-and-publish.yml` builds the Docker images on tag push.
 - A `cz bump` rewrites `project.version` but not `uv.lock`; `scripts/release.sh` re-locks into the bump commit.
 - **Offline sandboxes:** `uv run` re-resolves against PyPI and hangs when there is no network. Use `uv run --offline` (or `--frozen`) in agent sessions.
 - Baseline counts (ruff errors, test totals) are not recorded here yet; measure on a clean tree and record them on the first card that touches CI.
