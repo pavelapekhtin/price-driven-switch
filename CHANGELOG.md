@@ -1,3 +1,9 @@
+## 4.5.1 (2026-12-07)
+
+### Fix
+
+- **uv**: bump locked dependencies to clear 158 of 198 Dependabot alerts
+
 ## 4.5.0 (2026-12-07)
 
 ### Feat
