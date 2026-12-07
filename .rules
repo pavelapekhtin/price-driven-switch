@@ -1,0 +1,24 @@
+# Repo Rules
+
+> Quick constraint reference. For full agent onboarding (code map, kanban workflow, release), read `AGENTS.md` first.
+
+Rule files live in `.claude/rules/`. Claude Code loads them by their `paths:` scope; other agents should follow the links manually.
+
+Core rules:
+- Read [README.md](./README.md) for setup and docker-compose usage.
+- Follow [.claude/rules/testing.md](./.claude/rules/testing.md) — write the failing test first.
+- Follow [.claude/rules/python-style.md](./.claude/rules/python-style.md) for Python style.
+- Follow [.claude/rules/commits.md](./.claude/rules/commits.md) for commit messages and versioning.
+- Follow [.claude/rules/tooling.md](./.claude/rules/tooling.md) for tooling and workflow.
+
+Quick operating constraints:
+- Python target is `3.11` (`requires-python = ">=3.11,<4.0"`, `.python-version` = 3.11.10). No 3.12+ syntax.
+- Use `uv` for everything (`uv sync`, `uv run ...`). `uv.lock` is authoritative. No poetry, no bare `pip`.
+- Use `pytest` for tests and `ruff` for lint/format (`uv run ruff check`, `uv run ruff format`).
+- Keep diffs minimal. Do not add dependencies unless necessary; `pytibber==0.30.8` and `gql==3.5.0` are hard pins.
+- Do not read `.env` — it holds the Tibber token. Tests must mock `TibberConnection`/`TibberRealtimeConnection` and never call the live Tibber API.
+- The container runs supervisord with two processes (FastAPI :8080, Streamlit :8501). Config is a volume (`setpoint-config`) mounted at `price_driven_switch/config`; do not bake secrets into the image.
+- When opening a pull request, run `/pr-open` — never bare `gh pr create`. It moves the kanban card to In Review. **PRs target `staging`.** `main` is production and moves only via `scripts/release.sh`.
+- This repo is **public**: never commit secrets, hostnames or IPs. Production pulls the Docker Hub image (it does not build); never touch it from an agent session; see `docs/runbooks/release.md`.
+
+When resuming work: read `README.md`, then this file, then `AGENTS.md`; inspect recent changes with `git log --oneline -n 12`.
