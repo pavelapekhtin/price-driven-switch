@@ -1,12 +1,9 @@
-from unittest.mock import patch
-
 import pytest
 from fastapi.testclient import TestClient
 
-from price_driven_switch.__main__ import (
-    TibberRealtimeConnection,
-    app,
-)
+from price_driven_switch.api.dependencies import get_settings, get_tibber
+from price_driven_switch.api.main import app
+from price_driven_switch.backend.tibber_connection import TibberRealtimeConnection
 
 client = TestClient(app)
 
@@ -23,31 +20,31 @@ test_cases = [
     },
 ]
 
+BOILER_1_ONLY = {
+    "Appliances": {"Boiler 1": {"Power": 1.5, "Priority": 1, "Setpoint": 0.3}},
+    "Settings": {"MaxPower": 5.0},
+}
+
 
 @pytest.mark.parametrize("test_case", test_cases)
 @pytest.mark.asyncio
 @pytest.mark.integration
-async def test_switch_states(test_case, settings_dict_fixture, tibber_test_token):
+async def test_switch_states(
+    test_case, settings_dict_fixture, tibber_test_token, api_overrides, price_offset
+):
     test_tibber_instance = TibberRealtimeConnection(tibber_test_token)
     test_tibber_instance.power_reading = test_case["power_reading"]
+    settings = {
+        **settings_dict_fixture,
+        "Settings": {
+            **settings_dict_fixture["Settings"],
+            "MaxPower": test_case["power_limit"],
+        },
+    }
+    api_overrides[get_tibber] = lambda: test_tibber_instance
+    api_overrides[get_settings] = lambda: settings
 
-    with (
-        patch(
-            "price_driven_switch.__main__.tibber_instance",
-            test_tibber_instance,
-        ),
-        patch(
-            "price_driven_switch.__main__.load_settings_file",
-            return_value=settings_dict_fixture,
-        ),
-        patch("price_driven_switch.__main__.Prices"),
-        patch(
-            "price_driven_switch.__main__.power_limit",
-            return_value=test_case["power_limit"],
-        ),
-        patch("price_driven_switch.__main__.offset_now", return_value=0.4),
-    ):
-        response = client.get("/api/")
+    response = client.get("/api/")
 
     # Assertions
     assert response.status_code == 200
@@ -55,13 +52,12 @@ async def test_switch_states(test_case, settings_dict_fixture, tibber_test_token
 
 
 @pytest.mark.asyncio
-async def test_appliance_list_endpoint():
+async def test_appliance_list_endpoint(api_overrides):
     """Test that /appliances returns URL-safe names with underscores."""
-    with patch(
-        "price_driven_switch.__main__.get_appliance_names",
-        return_value=["Boiler 1", "Boiler 2", "Bathroom Floor"],
-    ):
-        response = client.get("/appliances")
+    api_overrides[get_settings] = lambda: {
+        "Appliances": {"Boiler 1": {}, "Boiler 2": {}, "Bathroom Floor": {}}
+    }
+    response = client.get("/appliances")
 
     assert response.status_code == 200
     expected_appliances = ["Boiler_1", "Boiler_2", "Bathroom_Floor"]
@@ -69,65 +65,38 @@ async def test_appliance_list_endpoint():
 
 
 @pytest.mark.asyncio
-async def test_individual_appliance_endpoint():
+async def test_individual_appliance_endpoint(api_overrides, price_offset):
     """Test individual appliance endpoint with underscore format."""
     test_tibber_instance = TibberRealtimeConnection()
     test_tibber_instance.power_reading = 1000
+    api_overrides[get_tibber] = lambda: test_tibber_instance
+    api_overrides[get_settings] = lambda: BOILER_1_ONLY
 
-    with (
-        patch("price_driven_switch.__main__.tibber_instance", test_tibber_instance),
-        patch("price_driven_switch.__main__.load_settings_file") as mock_settings,
-        patch("price_driven_switch.__main__.Prices"),
-        patch("price_driven_switch.__main__.power_limit", return_value=5.0),
-        patch("price_driven_switch.__main__.offset_now", return_value=0.4),
-    ):
-        # Mock settings with "Boiler 1" appliance
-        mock_settings.return_value = {
-            "Appliances": {"Boiler 1": {"Power": 1.5, "Priority": 1, "Setpoint": 0.3}}
-        }
-
-        # Test underscore format endpoint
-        response = client.get("/appliance/Boiler_1")
+    # Test underscore format endpoint
+    response = client.get("/appliance/Boiler_1")
 
     assert response.status_code == 200
     assert response.json() in [0, 1]  # Should return either 0 or 1
 
 
 @pytest.mark.asyncio
-async def test_individual_appliance_previous_endpoint():
+async def test_individual_appliance_previous_endpoint(api_overrides, price_offset):
     """Test individual appliance previous state endpoint with underscore format."""
-    with (
-        patch("price_driven_switch.__main__.load_settings_file") as mock_settings,
-        patch("price_driven_switch.__main__.Prices"),
-        patch("price_driven_switch.__main__.offset_now", return_value=0.4),
-    ):
-        # Mock settings with "Boiler 1" appliance
-        mock_settings.return_value = {
-            "Appliances": {"Boiler 1": {"Power": 1.5, "Priority": 1, "Setpoint": 0.3}}
-        }
+    api_overrides[get_settings] = lambda: BOILER_1_ONLY
 
-        # Test underscore format endpoint for previous state
-        response = client.get("/appliance/Boiler_1/previous")
+    # Test underscore format endpoint for previous state
+    response = client.get("/appliance/Boiler_1/previous")
 
     assert response.status_code == 200
     assert response.json() in [0, 1]  # Should return either 0 or 1
 
 
 @pytest.mark.asyncio
-async def test_nonexistent_appliance_error():
+async def test_nonexistent_appliance_error(api_overrides, price_offset):
     """Test 404 error for non-existent appliance."""
-    with (
-        patch("price_driven_switch.__main__.load_settings_file") as mock_settings,
-        patch("price_driven_switch.__main__.Prices"),
-        patch("price_driven_switch.__main__.offset_now", return_value=0.4),
-    ):
-        # Mock settings with only "Boiler 1"
-        mock_settings.return_value = {
-            "Appliances": {"Boiler 1": {"Power": 1.5, "Priority": 1, "Setpoint": 0.3}},
-            "Settings": {"MaxPower": 5.0},
-        }
+    api_overrides[get_settings] = lambda: BOILER_1_ONLY
 
-        response = client.get("/appliance/NonExistent_Appliance")
+    response = client.get("/appliance/NonExistent_Appliance")
 
     assert response.status_code == 404
     assert "not found" in response.json()["detail"].lower()

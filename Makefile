@@ -1,4 +1,4 @@
-.PHONY: help install clean test tox bump act-check ci-check quick
+.PHONY: help install clean test lint fmt bump act-check ci-check quick
 .DEFAULT_GOAL := help
 
 # Colors for output
@@ -14,7 +14,7 @@ help: ## Show available targets
 
 install: ## Install project in development mode
 	@echo "$(BLUE)Installing project...$(RESET)"
-	uv pip install --system -e .
+	uv sync
 	@echo "$(GREEN)Project installed$(RESET)"
 
 clean: ## Clean up build artifacts and caches
@@ -29,15 +29,18 @@ clean: ## Clean up build artifacts and caches
 	@rm -rf dist/ build/ *.egg-info/ htmlcov/ 2>/dev/null || true
 	@echo "$(GREEN)Cleanup completed$(RESET)"
 
-test: ## Run pytest tests
-	@echo "$(BLUE)Running pytest...$(RESET)"
-	uv run pytest tests/ --import-mode importlib -v
-	@echo "$(GREEN)Tests completed$(RESET)"
+lint: ## Ruff lint + format check
+	uv run ruff check
+	uv run ruff format --check
 
-tox: ## Run tox environments
-	@echo "$(BLUE)Running tox...$(RESET)"
-	uv run tox
-	@echo "$(GREEN)Tox completed$(RESET)"
+fmt: ## Ruff autofix + format
+	uv run ruff check --fix
+	uv run ruff format
+
+test: ## Run unit tests
+	@echo "$(BLUE)Running pytest...$(RESET)"
+	uv run pytest -m unit -v
+	@echo "$(GREEN)Tests completed$(RESET)"
 
 bump: ## Bump version with commitizen
 	@echo "$(BLUE)Bumping version with commitizen...$(RESET)"
@@ -55,16 +58,16 @@ act-check: ## Dry-run GitHub Actions with act
 		exit 1; \
 	fi
 
-ci-check: ## Simulate CI pipeline locally (test + tox)
+ci-check: ## Simulate CI pipeline locally (lint + test)
 	@echo "$(BLUE)Running CI simulation...$(RESET)"
 	$(MAKE) test
-	$(MAKE) tox
+	$(MAKE) lint
 	@echo "$(GREEN)CI check completed$(RESET)"
 
-quick: ## Quick workflow: clean, install, test, tox
+quick: ## Quick workflow: clean, install, lint, test
 	@echo "$(BLUE)Running quick workflow...$(RESET)"
 	$(MAKE) clean
 	$(MAKE) install
 	$(MAKE) test
-	$(MAKE) tox
+	$(MAKE) lint
 	@echo "$(GREEN)Quick workflow completed$(RESET)"
