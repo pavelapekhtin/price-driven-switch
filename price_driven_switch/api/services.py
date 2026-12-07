@@ -1,0 +1,118 @@
+from collections.abc import Hashable
+from typing import Any, Protocol
+
+import pandas as pd
+from fastapi import HTTPException
+
+from price_driven_switch.api.state import AppState
+from price_driven_switch.backend.logging_utils import (
+    log_switch_decision_summary,
+    structured_logger,
+)
+from price_driven_switch.backend.price_file import PriceFile
+from price_driven_switch.backend.prices import Prices
+from price_driven_switch.backend.switch_logic import (
+    limit_power,
+    set_price_only_based_states,
+)
+
+
+class PowerReader(Protocol):
+    power_reading: int
+
+
+async def offset_now() -> float:
+    return Prices(await PriceFile().load_prices()).offset_now
+
+
+async def price_only_switch_states(
+    settings: dict[str, Any], state: AppState
+) -> pd.DataFrame:
+    current_offset = await offset_now()
+    result = set_price_only_based_states(settings=settings, offset_now=current_offset)
+    # Store offset for logging context
+    state.last_price_offset = current_offset
+    return result
+
+
+def power_limit(settings: dict[str, Any]) -> float:
+    return settings["Settings"]["MaxPower"]
+
+
+def limit_and_record(
+    price_states: pd.DataFrame,
+    settings: dict[str, Any],
+    state: AppState,
+    tibber: PowerReader | None,
+    *,
+    log_start: bool,
+) -> pd.DataFrame:
+    """Apply the power limit to price-only states and remember the result.
+
+    Shared by `/api/` (`log_start=True`) and `/appliance/{name}`. The result is
+    stored as the previous states before the caller looks anything up, so an
+    unknown appliance (404) still updates them.
+    """
+    power_reading = tibber.power_reading if tibber else 0
+    current_power_limit = power_limit(settings)
+    current_offset = state.last_price_offset
+
+    if log_start:
+        # Log start of decision process
+        structured_logger.log_power_limit_start(
+            power_reading, current_power_limit, state.previous_switch_states
+        )
+
+    limited_states = limit_power(
+        switch_states=price_states,
+        power_limit=current_power_limit,
+        prev_states=state.previous_switch_states,
+        power_now=power_reading,
+    )
+
+    # Log comprehensive summary of the decision
+    log_switch_decision_summary(
+        price_states,
+        limited_states,
+        power_reading,
+        current_power_limit,
+        current_offset,
+    )
+
+    state.previous_switch_states = limited_states
+    return limited_states
+
+
+def create_on_status_dict(switches_df: pd.DataFrame) -> dict[Hashable | None, int]:
+    on_status_dict = {}
+    for appliance, row in switches_df.iterrows():
+        on_status_dict[appliance] = 1 if bool(row["on"]) else 0
+    return on_status_dict
+
+
+def appliance_names(settings: dict[str, Any]) -> list[str]:
+    """Get list of all appliance names from settings."""
+    return list(settings["Appliances"].keys())
+
+
+def appliance_name_to_url_safe(name: str) -> str:
+    """Convert appliance name to URL-safe format by replacing spaces with underscores."""
+    return name.replace(" ", "_")
+
+
+def url_safe_to_appliance_name(url_name: str) -> str:
+    """Convert URL-safe name back to appliance name by replacing underscores with spaces."""
+    return url_name.replace("_", " ")
+
+
+def get_individual_appliance_state(
+    appliance_name: str, switches_df: pd.DataFrame
+) -> int:
+    """Get on/off state for a specific appliance."""
+    if appliance_name not in switches_df.index:
+        raise HTTPException(
+            status_code=404, detail=f"Appliance '{appliance_name}' not found"
+        )
+
+    row = switches_df.loc[appliance_name]
+    return 1 if bool(row["on"]) else 0
