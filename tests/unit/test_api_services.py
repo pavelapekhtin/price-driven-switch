@@ -1,3 +1,6 @@
+import threading
+import time
+
 import pandas as pd
 import pytest
 from fastapi import HTTPException
@@ -81,3 +84,56 @@ def test_compute_limited_states_updates_state() -> None:
         "Floor": 1,
     }
     assert state.previous_switch_states is passthrough
+
+
+def test_limit_and_record_serialises_concurrent_calls(monkeypatch) -> None:
+    """Concurrent /api/ and /appliance/{name} requests must not interleave."""
+    active = 0
+    max_active = 0
+    counter_lock = threading.Lock()
+
+    def slow_limit_power(*, switch_states, power_limit, prev_states, power_now):
+        nonlocal active, max_active
+        with counter_lock:
+            active += 1
+            max_active = max(max_active, active)
+        time.sleep(0.02)
+        with counter_lock:
+            active -= 1
+        return switch_states
+
+    monkeypatch.setattr(services, "limit_power", slow_limit_power)
+    state = AppState()
+
+    def call(log_start: bool) -> None:
+        services.limit_and_record(
+            price_states(), SETTINGS, state, FakeTibber(9100), log_start=log_start
+        )
+
+    threads = [threading.Thread(target=call, args=(i % 2 == 0,)) for i in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert max_active == 1
+
+
+def test_limit_and_record_does_not_mutate_earlier_result() -> None:
+    """A later call must not rewrite a frame an earlier request already holds."""
+    state = AppState()
+    # Over the limit -> everything switched off and recorded as previous states.
+    first = services.limit_and_record(
+        price_states(), SETTINGS, state, FakeTibber(9100), log_start=True
+    )
+    snapshot = first.copy()
+
+    # Under the limit with a valid previous state -> the reserve branch flips
+    # appliances back on in the previous-states frame.
+    second = services.limit_and_record(
+        price_states(), SETTINGS, state, FakeTibber(100), log_start=False
+    )
+
+    pd.testing.assert_frame_equal(first, snapshot)
+    assert second is not first
+    assert state.previous_switch_states is second
