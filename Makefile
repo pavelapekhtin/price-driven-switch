@@ -1,4 +1,4 @@
-.PHONY: help install clean test lint fmt tox bump act-check ci-check quick
+.PHONY: help install clean test lint fmt bump act-check ci-check quick
 .DEFAULT_GOAL := help
 
 # Colors for output
@@ -42,11 +42,6 @@ test: ## Run unit tests
 	uv run pytest -m unit -v
 	@echo "$(GREEN)Tests completed$(RESET)"
 
-tox: ## Run tox environments
-	@echo "$(BLUE)Running tox...$(RESET)"
-	uv run tox
-	@echo "$(GREEN)Tox completed$(RESET)"
-
 bump: ## Bump version with commitizen
 	@echo "$(BLUE)Bumping version with commitizen...$(RESET)"
 	uv run cz bump
@@ -63,16 +58,16 @@ act-check: ## Dry-run GitHub Actions with act
 		exit 1; \
 	fi
 
-ci-check: ## Simulate CI pipeline locally (test + tox)
+ci-check: ## Simulate CI pipeline locally (lint + test)
 	@echo "$(BLUE)Running CI simulation...$(RESET)"
 	$(MAKE) test
-	$(MAKE) tox
+	$(MAKE) lint
 	@echo "$(GREEN)CI check completed$(RESET)"
 
-quick: ## Quick workflow: clean, install, test, tox
+quick: ## Quick workflow: clean, install, lint, test
 	@echo "$(BLUE)Running quick workflow...$(RESET)"
 	$(MAKE) clean
 	$(MAKE) install
 	$(MAKE) test
-	$(MAKE) tox
+	$(MAKE) lint
 	@echo "$(GREEN)Quick workflow completed$(RESET)"
