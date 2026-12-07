@@ -1,3 +1,14 @@
+## 4.5.0 (2026-12-07)
+
+### Feat
+
+- **backend**: date-effective grid-rent tariff periods for the 2027 tariff
+
+### Fix
+
+- **api**: serialise limit_and_record and stop mutating shared prev states
+- **api**: add the fast_api.log file sink once in every environment
+
 ## 4.4.1 (2026-12-07)
 
 ### Fix
