@@ -1,0 +1,517 @@
+"""Computations behind the /api/ui/ endpoints.
+
+Everything here reuses the switch logic's own building blocks (`Prices`, the
+grid-rent tariff, `PriceFile`, the configuration module), so the schedule the UI
+shows is the one the switches follow. Times are naive local time, like the rest
+of the service; `now()` is the single clock so tests can pin it.
+"""
+
+import os
+import threading
+from collections.abc import Callable
+from datetime import date, datetime, time, timedelta
+from typing import Any
+
+from loguru import logger
+
+from price_driven_switch.api import ui_schemas as s
+from price_driven_switch.api.state import AppState
+from price_driven_switch.backend.configuration import (
+    PATH_SETTINGS,
+    load_settings_file,
+    save_api_key,
+    save_settings_now,
+)
+from price_driven_switch.backend.grid_rent import (
+    DEFAULT_NIGHT_END,
+    DEFAULT_NIGHT_START,
+    add_grid_rent_to_prices,
+    get_active_tariff,
+    get_grid_rent_rate,
+    is_night_time,
+    is_weekend_or_holiday,
+)
+from price_driven_switch.backend.price_file import TOMORROW_REFRESH_TIME, PriceFile
+from price_driven_switch.backend.prices import Prices
+from price_driven_switch.backend.tibber_connection import (
+    TibberConnection,
+    TibberRealtimeConnection,
+)
+
+
+def now() -> datetime:
+    return datetime.now()
+
+
+def day_date(day: s.Day) -> date:
+    today = now().date()
+    return today if day == "today" else today + timedelta(days=1)
+
+
+# Price cache -----------------------------------------------------------------
+
+
+async def load_price_snapshot() -> tuple[datetime | None, dict]:
+    """Refresh the price cache like /api/ does, falling back to what is cached.
+
+    When Tibber cannot be reached the last cached prices are returned, so the UI
+    can show them marked stale instead of failing.
+    """
+    price_file = PriceFile()
+    try:
+        await price_file.load_prices()
+    except Exception as error:
+        logger.warning(f"[UI] Price refresh failed, using cached prices: {error}")
+    return price_file.cached()
+
+
+def cache_is_current(fetched_at: datetime | None) -> bool:
+    return fetched_at is not None and fetched_at.date() == now().date()
+
+
+# Prices ----------------------------------------------------------------------
+
+
+def _settings_section(settings: dict[str, Any]) -> dict[str, Any]:
+    return settings.get("Settings", {})
+
+
+def price_source(settings: dict[str, Any]) -> s.PriceSource:
+    return "norgespris" if _settings_section(settings).get("UseNorgespris") else "spot"
+
+
+def day_totals(api_dict: dict, settings: dict[str, Any], day: s.Day) -> list[float]:
+    """Total prices in NOK/kWh exactly as the switch logic computes them."""
+    prices = Prices(api_dict, settings=settings)
+    energy = prices.energy_prices(day)
+    section = _settings_section(settings)
+    if not energy or not section.get("IncludeGridRent", True):
+        return energy
+    midnight = datetime.combine(day_date(day), time())
+    return add_grid_rent_to_prices(energy, midnight, section.get("GridRent", {}))
+
+
+def build_prices(
+    api_dict: dict, fetched_at: datetime | None, settings: dict[str, Any], day: s.Day
+) -> s.PricesResponse:
+    section = _settings_section(settings)
+    grid_config = section.get("GridRent", {})
+    include = bool(section.get("IncludeGridRent", True))
+    the_date = day_date(day)
+    prices = Prices(api_dict, settings=settings)
+    energy = prices.energy_prices(day)
+    totals = day_totals(api_dict, settings, day)
+
+    hours = []
+    for hour, energy_nok in enumerate(energy):
+        start = datetime.combine(the_date, time(hour))
+        tariff = get_active_tariff(start, grid_config)
+        night = is_night_time(hour, tariff["NightStart"], tariff["NightEnd"])
+        hours.append(
+            s.HourPrice(
+                hour=hour,
+                start=start,
+                energy=round(energy_nok * 100, 4),
+                grid_rent=round(float(get_grid_rent_rate(start, grid_config)), 4),
+                total=round(totals[hour] * 100, 4),
+                night=night,
+                grid_rate="night" if night or is_weekend_or_holiday(start) else "day",
+            )
+        )
+
+    tariff = get_active_tariff(datetime.combine(the_date, time()), grid_config)
+    return s.PricesResponse(
+        day=day,
+        date=the_date,
+        published=bool(hours),
+        tomorrow_published=bool(prices.spot_prices("tomorrow")),
+        stale=not cache_is_current(fetched_at),
+        fetched_at=fetched_at,
+        price_source=price_source(settings),
+        norgespris_rate=float(section.get("NorgesprisRate", 50.0)),
+        include_grid_rent=include,
+        night_window=s.NightWindow(
+            start=tariff.get("NightStart", DEFAULT_NIGHT_START),
+            end=tariff.get("NightEnd", DEFAULT_NIGHT_END),
+        ),
+        hours=hours,
+    )
+
+
+# Schedule --------------------------------------------------------------------
+
+
+def appliance_hours(setpoint: float, totals: list[float]) -> list[bool]:
+    """Price-rule state per hour: on when Setpoint >= the hour's offset."""
+    return [setpoint >= offset for offset in Prices.hour_offsets(totals)]
+
+
+def _next_change(
+    current: bool, today_rest: list[bool], tomorrow: list[bool], hour_now: int
+) -> datetime | None:
+    today = now().date()
+    for offset, on in enumerate(today_rest, start=hour_now + 1):
+        if on != current:
+            return datetime.combine(today, time(offset))
+    for hour, on in enumerate(tomorrow):
+        if on != current:
+            return datetime.combine(today + timedelta(days=1), time(hour))
+    return None
+
+
+def _current_state(
+    name: str,
+    hours: list[bool],
+    tomorrow_hours: list[bool],
+    state: AppState,
+) -> s.CurrentState | None:
+    hour_now = now().hour
+    if hour_now >= len(hours):
+        return None
+    price_on = hours[hour_now]
+    previous = state.previous_switch_states
+    on = price_on
+    if name in previous.index:
+        on = price_on and bool(previous.at[name, "on"])
+    if price_on and not on:
+        reason: s.StateReason = "held_off"
+    elif price_on:
+        reason = "within_limit"
+    else:
+        reason = "above_limit"
+    return s.CurrentState(
+        on=on,
+        price_on=price_on,
+        reason=reason,
+        next_change=_next_change(
+            price_on, hours[hour_now + 1 :], tomorrow_hours, hour_now
+        ),
+    )
+
+
+def build_schedule(
+    api_dict: dict, settings: dict[str, Any], day: s.Day, state: AppState
+) -> s.ScheduleResponse:
+    totals = day_totals(api_dict, settings, day)
+    tomorrow_totals = (
+        day_totals(api_dict, settings, "tomorrow") if day == "today" else []
+    )
+    prices = Prices(api_dict, settings=settings)
+    appliances = []
+    for name, appliance in settings.get("Appliances", {}).items():
+        setpoint = float(appliance["Setpoint"])
+        hours = appliance_hours(setpoint, totals) if totals else []
+        cutoff = None
+        if totals:
+            threshold = prices.get_price_of_the_offset(totals, setpoint)
+            cutoff = round(threshold * 100, 4)
+        current = None
+        if day == "today" and hours:
+            tomorrow_hours = (
+                appliance_hours(setpoint, tomorrow_totals) if tomorrow_totals else []
+            )
+            current = _current_state(name, hours, tomorrow_hours, state)
+        appliances.append(
+            s.ApplianceSchedule(
+                name=name,
+                mode="price_limit",
+                setpoint=setpoint,
+                cutoff=cutoff,
+                hours=hours,
+                current=current,
+            )
+        )
+    return s.ScheduleResponse(
+        day=day, date=day_date(day), published=bool(totals), appliances=appliances
+    )
+
+
+# Settings --------------------------------------------------------------------
+
+_settings_write_lock = threading.Lock()
+
+
+class SettingsConflictError(Exception):
+    """A write that clashes with what is stored (duplicate or missing name)."""
+
+    def __init__(self, status_code: int, detail: str) -> None:
+        super().__init__(detail)
+        self.status_code = status_code
+        self.detail = detail
+
+
+def token_configured() -> bool:
+    # tibber_connection stores a missing token as the string "None".
+    return os.environ.get("TIBBER_TOKEN") not in (None, "", "None")
+
+
+def stored_token() -> str | None:
+    """The configured token, for redaction only; never put it in a response."""
+    return os.environ["TIBBER_TOKEN"] if token_configured() else None
+
+
+def appliance_out(name: str, appliance: dict[str, Any]) -> s.ApplianceSettings:
+    return s.ApplianceSettings(
+        name=name,
+        mode="price_limit",
+        setpoint=float(appliance["Setpoint"]),
+        power_kw=float(appliance["Power"]),
+        priority=int(appliance["Priority"]),
+    )
+
+
+def _rates_out(rates: dict[str, Any]) -> s.GridRates:
+    return s.GridRates(day=float(rates["Day"]), night=float(rates["Night"]))
+
+
+def _rates_in(rates: s.GridRates) -> dict[str, float]:
+    return {"Day": rates.day, "Night": rates.night}
+
+
+def grid_rent_out(grid: dict[str, Any]) -> s.GridRentSettings:
+    periods = [
+        s.TariffPeriod(
+            valid_from=str(period["ValidFrom"]),  # type: ignore[arg-type]
+            night_start=int(period.get("NightStart", DEFAULT_NIGHT_START)),
+            night_end=int(period.get("NightEnd", DEFAULT_NIGHT_END)),
+            jan_mar=_rates_out(period["JanMar"]),
+            apr_dec=_rates_out(period["AprDec"]),
+        )
+        for period in grid.get("Periods", []) or []
+    ]
+    return s.GridRentSettings(
+        base=s.SeasonRates(
+            jan_mar=_rates_out(grid["JanMar"]), apr_dec=_rates_out(grid["AprDec"])
+        ),
+        periods=sorted(periods, key=lambda p: p.valid_from),
+    )
+
+
+def power_limit_out(settings: dict[str, Any]) -> s.PowerLimitSettings:
+    budget = float(_settings_section(settings).get("MaxPower", 0.0))
+    return s.PowerLimitSettings(enabled=budget > 0, budget_kw=budget)
+
+
+def price_settings_out(settings: dict[str, Any]) -> s.PriceSettings:
+    section = _settings_section(settings)
+    return s.PriceSettings(
+        include_grid_rent=bool(section.get("IncludeGridRent", True)),
+        norgespris_rate=float(section.get("NorgesprisRate", 50.0)),
+        energy_source=price_source(settings),
+    )
+
+
+def settings_out(settings: dict[str, Any]) -> s.SettingsResponse:
+    return s.SettingsResponse(
+        appliances=[
+            appliance_out(name, appliance)
+            for name, appliance in settings.get("Appliances", {}).items()
+        ],
+        power_limit=power_limit_out(settings),
+        price=price_settings_out(settings),
+        grid_rent=grid_rent_out(_settings_section(settings).get("GridRent", {})),
+        tibber=s.TibberTokenStatus(token_configured=token_configured()),
+    )
+
+
+def update_settings(mutate: Callable[[dict[str, Any]], None]) -> dict[str, Any]:
+    """Read, change and write settings.toml as one step.
+
+    The configuration module validates and writes; settings.toml stays the
+    single store. Raises `SettingsConflictError` from `mutate` unchanged.
+    """
+    with _settings_write_lock:
+        data = load_settings_file(PATH_SETTINGS)
+        mutate(data)
+        save_settings_now(data, PATH_SETTINGS)
+        return data
+
+
+def _appliance_fields(appliance: s.ApplianceSettings) -> dict[str, Any]:
+    return {
+        "Setpoint": appliance.setpoint,
+        "Power": appliance.power_kw,
+        "Priority": appliance.priority,
+    }
+
+
+def add_appliance(appliance: s.ApplianceSettings) -> s.ApplianceSettings:
+    def mutate(data: dict[str, Any]) -> None:
+        appliances = data.setdefault("Appliances", {})
+        if appliance.name in appliances:
+            raise SettingsConflictError(
+                409, f"Appliance '{appliance.name}' already exists"
+            )
+        appliances[appliance.name] = _appliance_fields(appliance)
+
+    data = update_settings(mutate)
+    return appliance_out(appliance.name, data["Appliances"][appliance.name])
+
+
+def edit_appliance(name: str, appliance: s.ApplianceSettings) -> s.ApplianceSettings:
+    """Update an appliance in place; a different body name renames it.
+
+    Keys this API does not know (for modes added later) are kept.
+    """
+
+    def mutate(data: dict[str, Any]) -> None:
+        appliances = data.setdefault("Appliances", {})
+        if name not in appliances:
+            raise SettingsConflictError(404, f"Appliance '{name}' not found")
+        if appliance.name != name and appliance.name in appliances:
+            raise SettingsConflictError(
+                409, f"Appliance '{appliance.name}' already exists"
+            )
+        merged = {**appliances[name], **_appliance_fields(appliance)}
+        data["Appliances"] = {
+            (appliance.name if key == name else key): (merged if key == name else value)
+            for key, value in appliances.items()
+        }
+
+    data = update_settings(mutate)
+    return appliance_out(appliance.name, data["Appliances"][appliance.name])
+
+
+def remove_appliance(name: str) -> None:
+    def mutate(data: dict[str, Any]) -> None:
+        appliances = data.setdefault("Appliances", {})
+        if name not in appliances:
+            raise SettingsConflictError(404, f"Appliance '{name}' not found")
+        del appliances[name]
+
+    update_settings(mutate)
+
+
+def set_power_limit(limit: s.PowerLimitSettings) -> s.PowerLimitSettings:
+    """MaxPower 0 is how settings.toml spells "limiting off"."""
+
+    def mutate(data: dict[str, Any]) -> None:
+        data["Settings"]["MaxPower"] = limit.budget_kw if limit.enabled else 0.0
+
+    return power_limit_out(update_settings(mutate))
+
+
+def set_price_settings(price: s.PriceSettings) -> s.PriceSettings:
+    def mutate(data: dict[str, Any]) -> None:
+        data["Settings"]["IncludeGridRent"] = price.include_grid_rent
+        data["Settings"]["NorgesprisRate"] = price.norgespris_rate
+        data["Settings"]["UseNorgespris"] = price.energy_source == "norgespris"
+
+    return price_settings_out(update_settings(mutate))
+
+
+def set_grid_rent(grid: s.GridRentSettings) -> s.GridRentSettings:
+    periods = [
+        {
+            "ValidFrom": period.valid_from.isoformat(),
+            "NightStart": period.night_start,
+            "NightEnd": period.night_end,
+            "JanMar": _rates_in(period.jan_mar),
+            "AprDec": _rates_in(period.apr_dec),
+        }
+        for period in sorted(grid.periods, key=lambda p: p.valid_from)
+    ]
+
+    def mutate(data: dict[str, Any]) -> None:
+        grid_rent: dict[str, Any] = {
+            "JanMar": _rates_in(grid.base.jan_mar),
+            "AprDec": _rates_in(grid.base.apr_dec),
+        }
+        if periods:
+            grid_rent["Periods"] = periods
+        data["Settings"]["GridRent"] = grid_rent
+
+    data = update_settings(mutate)
+    return grid_rent_out(data["Settings"]["GridRent"])
+
+
+async def check_token(token: str | None) -> bool:
+    """Ask Tibber whether a token works; `None` checks the stored token."""
+    candidate = stored_token() if token is None else token
+    if not candidate:
+        return False
+    return bool(await TibberConnection(candidate).check_token_validity())
+
+
+async def replace_token(token: str) -> bool:
+    """Store the token only when Tibber accepts it; return whether it did."""
+    if not await check_token(token):
+        return False
+    save_api_key(token)
+    return True
+
+
+# Status ----------------------------------------------------------------------
+
+
+def build_status(
+    settings: dict[str, Any],
+    state: AppState,
+    tibber: TibberRealtimeConnection | None,
+) -> s.StatusResponse:
+    current = now()
+    fetched_at, api_dict = PriceFile().cached()
+    current_cache = cache_is_current(fetched_at)
+    prices = Prices(api_dict, settings=settings)
+    today_ok = current_cache and bool(prices.spot_prices("today"))
+    tomorrow_ok = current_cache and bool(prices.spot_prices("tomorrow"))
+
+    configured = token_configured()
+    if not configured:
+        api_state = "no_token"
+    elif today_ok:
+        api_state = "ok"
+    else:
+        api_state = "stale"
+
+    connected = bool(tibber and tibber.subscription_status)
+    power_w = int(tibber.power_reading) if tibber else None
+    last_reading_at = getattr(tibber, "last_reading_at", None) if tibber else None
+    reading_age = (
+        (current - last_reading_at).total_seconds() if last_reading_at else None
+    )
+
+    limit = power_limit_out(settings)
+    headroom = (
+        int(limit.budget_kw * 1000 - power_w)
+        if limit.enabled and power_w is not None
+        else None
+    )
+    event = state.last_limiting_event
+    return s.StatusResponse(
+        tibber_api=s.TibberApiStatus(
+            state=api_state,
+            token_configured=configured,
+            prices_fetched_at=fetched_at,
+            today_prices=today_ok,
+            tomorrow_prices=tomorrow_ok,
+        ),
+        subscription=s.SubscriptionStatus(
+            connected=connected,
+            power_w=power_w,
+            last_reading_at=last_reading_at,
+            reading_age_s=reading_age,
+        ),
+        power=s.PowerStatus(
+            limiting_enabled=limit.enabled,
+            budget_kw=limit.budget_kw,
+            power_w=power_w,
+            headroom_w=headroom,
+            last_limiting_event=(
+                s.LimitingEventOut(
+                    at=event.at,
+                    power_w=event.power_w,
+                    budget_kw=event.budget_kw,
+                    held_off=list(event.held_off),
+                )
+                if event
+                else None
+            ),
+        ),
+        tomorrow=s.TomorrowStatus(
+            published=tomorrow_ok,
+            published_at=fetched_at if tomorrow_ok else None,
+            expected_at=datetime.combine(current.date(), TOMORROW_REFRESH_TIME),
+        ),
+        last_decision_at=state.last_decision_at,
+    )

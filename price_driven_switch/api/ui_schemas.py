@@ -1,0 +1,246 @@
+"""Request and response models for the /api/ui/ endpoints used by the new frontend.
+
+Field names are snake_case so the OpenAPI schema maps cleanly to a TypeScript
+client. Prices are in øre/kWh, power in W, budgets in kW. Nothing here ever
+carries the Tibber token.
+"""
+
+import datetime as dt
+from typing import Literal
+
+from pydantic import BaseModel, Field, model_validator
+
+Day = Literal["today", "tomorrow"]
+PriceSource = Literal["spot", "norgespris"]
+ApplianceMode = Literal["price_limit"]
+# within_limit / above_limit: the hour's price is inside / outside the
+# appliance's price limit. cheapest_hours: reserved for the cheapest-hours mode.
+# held_off: the price rule says on but power limiting keeps it off.
+StateReason = Literal["within_limit", "above_limit", "cheapest_hours", "held_off"]
+LogLevel = Literal["DEBUG", "INFO", "SUCCESS", "WARNING", "ERROR", "CRITICAL"]
+LogCategory = Literal["SWITCH", "SYSTEM", "TIBBER", "OTHER"]
+LogCategoryFilter = Literal["ALL", "SWITCH", "SYSTEM", "TIBBER", "OTHER"]
+
+
+# Prices ----------------------------------------------------------------------
+
+
+class HourPrice(BaseModel):
+    hour: int
+    start: dt.datetime
+    energy: float = Field(description="Energy price (spot or Norgespris), øre/kWh")
+    grid_rent: float = Field(
+        description="Grid-rent rate for the hour, øre/kWh, whether or not included"
+    )
+    total: float = Field(
+        description="Price the switch logic uses: energy plus grid rent when "
+        "include_grid_rent, otherwise energy; øre/kWh"
+    )
+    night: bool = Field(description="Hour falls in the tariff's night window")
+    grid_rate: Literal["day", "night"] = Field(
+        description="Grid rate that applies (weekends and holidays: night)"
+    )
+
+
+class NightWindow(BaseModel):
+    start: int
+    end: int
+
+
+class PricesResponse(BaseModel):
+    day: Day
+    date: dt.date
+    published: bool = Field(description="Prices for this day are available")
+    tomorrow_published: bool = Field(
+        description="Tibber has published tomorrow's spot prices"
+    )
+    stale: bool = Field(description="The price cache is not from today")
+    fetched_at: dt.datetime | None
+    price_source: PriceSource
+    norgespris_rate: float
+    include_grid_rent: bool
+    night_window: NightWindow
+    hours: list[HourPrice]
+
+
+# Schedule --------------------------------------------------------------------
+
+
+class CurrentState(BaseModel):
+    on: bool = Field(description="State after power limiting (last decision)")
+    price_on: bool = Field(description="State the price rule alone gives")
+    reason: StateReason
+    next_change: dt.datetime | None = Field(
+        description="Start of the next hour whose price-rule state differs"
+    )
+
+
+class ApplianceSchedule(BaseModel):
+    name: str
+    mode: ApplianceMode
+    setpoint: float
+    cutoff: float | None = Field(
+        description="Price at the appliance's limit for the day, øre/kWh"
+    )
+    hours: list[bool] = Field(description="Price-rule on/off per hour")
+    current: CurrentState | None = Field(description="Only for today")
+
+
+class ScheduleResponse(BaseModel):
+    day: Day
+    date: dt.date
+    published: bool
+    appliances: list[ApplianceSchedule]
+
+
+# Settings --------------------------------------------------------------------
+
+
+class ApplianceSettings(BaseModel):
+    name: str = Field(min_length=1)
+    mode: ApplianceMode = "price_limit"
+    setpoint: float = Field(ge=0, le=1, description="Share of the day's price range")
+    power_kw: float = Field(ge=0)
+    priority: int = Field(ge=1, description="1 is switched off first when limiting")
+
+
+class PowerLimitSettings(BaseModel):
+    enabled: bool
+    budget_kw: float = Field(ge=0)
+
+    @model_validator(mode="after")
+    def budget_when_enabled(self) -> "PowerLimitSettings":
+        if self.enabled and self.budget_kw <= 0:
+            raise ValueError("budget_kw must be above 0 when limiting is enabled")
+        return self
+
+
+class PriceSettings(BaseModel):
+    include_grid_rent: bool
+    norgespris_rate: float = Field(ge=0, description="øre/kWh")
+    energy_source: PriceSource
+
+
+class GridRates(BaseModel):
+    day: float = Field(ge=0)
+    night: float = Field(ge=0)
+
+
+class SeasonRates(BaseModel):
+    jan_mar: GridRates
+    apr_dec: GridRates
+
+
+class TariffPeriod(BaseModel):
+    valid_from: dt.date
+    night_start: int = Field(ge=0, le=23)
+    night_end: int = Field(ge=0, le=23)
+    jan_mar: GridRates
+    apr_dec: GridRates
+
+
+class GridRentSettings(BaseModel):
+    base: SeasonRates = Field(
+        description="Tariff before the first period (night 22-06)"
+    )
+    periods: list[TariffPeriod]
+
+
+class TibberTokenStatus(BaseModel):
+    token_configured: bool
+
+
+class SettingsResponse(BaseModel):
+    appliances: list[ApplianceSettings]
+    power_limit: PowerLimitSettings
+    price: PriceSettings
+    grid_rent: GridRentSettings
+    tibber: TibberTokenStatus
+
+
+class TokenCheckRequest(BaseModel):
+    token: str | None = Field(
+        default=None, description="Token to check; omit to check the stored one"
+    )
+
+
+class TokenCheckResult(BaseModel):
+    valid: bool
+
+
+class TokenReplaceRequest(BaseModel):
+    token: str = Field(min_length=1)
+
+
+class TokenReplaceResult(BaseModel):
+    token_configured: bool
+    valid: bool
+    restart_required: bool = Field(
+        description="The running service keeps the old token until restarted"
+    )
+
+
+# Status ----------------------------------------------------------------------
+
+
+class TibberApiStatus(BaseModel):
+    state: Literal["ok", "stale", "no_token"]
+    token_configured: bool
+    prices_fetched_at: dt.datetime | None
+    today_prices: bool
+    tomorrow_prices: bool
+
+
+class SubscriptionStatus(BaseModel):
+    connected: bool
+    power_w: int | None
+    last_reading_at: dt.datetime | None
+    reading_age_s: float | None
+
+
+class LimitingEventOut(BaseModel):
+    at: dt.datetime
+    power_w: int
+    budget_kw: float
+    held_off: list[str]
+
+
+class PowerStatus(BaseModel):
+    limiting_enabled: bool
+    budget_kw: float
+    power_w: int | None
+    headroom_w: int | None
+    last_limiting_event: LimitingEventOut | None
+
+
+class TomorrowStatus(BaseModel):
+    published: bool
+    published_at: dt.datetime | None = Field(
+        description="When the cache picked up tomorrow's prices"
+    )
+    expected_at: dt.datetime = Field(
+        description="When the service next fetches if tomorrow is missing"
+    )
+
+
+class StatusResponse(BaseModel):
+    tibber_api: TibberApiStatus
+    subscription: SubscriptionStatus
+    power: PowerStatus
+    tomorrow: TomorrowStatus
+    last_decision_at: dt.datetime | None
+
+
+# Logs ------------------------------------------------------------------------
+
+
+class LogLine(BaseModel):
+    time: dt.datetime | None
+    level: str
+    category: LogCategory
+    message: str
+
+
+class LogsResponse(BaseModel):
+    file_found: bool
+    lines: list[LogLine]

@@ -44,6 +44,17 @@ EXPECTED_PATHS = {
     "/appliance/{appliance_name}": ["get"],
     "/appliance/{appliance_name}/previous": ["get"],
 }
+# The UI API (tests/acceptance/test_ui_api.py) lives under its own prefix; every
+# other path must stay exactly EXPECTED_PATHS.
+UI_PREFIX = "/api/ui/"
+
+
+def switch_paths(schema_paths: dict[str, Any]) -> dict[str, list[str]]:
+    return {
+        path: sorted(ops)
+        for path, ops in schema_paths.items()
+        if not path.startswith(UI_PREFIX)
+    }
 
 
 class FakeTibber:
@@ -253,15 +264,14 @@ def test_openapi_paths_and_methods_unchanged() -> None:
     # entries, not `APIRoute`s), so the public schema is the stable source.
     # Every endpoint is in the schema (none sets `include_in_schema=False`).
     schema_paths = main_module.app.openapi()["paths"]
-    paths = {path: sorted(ops) for path, ops in schema_paths.items()}
-    assert paths == EXPECTED_PATHS
+    assert switch_paths(schema_paths) == EXPECTED_PATHS
 
 
 def test_openapi_document_lists_the_same_paths(client: TestClient) -> None:
     # New with the api/ package: typed response models make the schema
     # generate (it raised before), with the same paths and methods.
     paths = get_json(client, "/openapi.json")["paths"]
-    assert {path: sorted(ops) for path, ops in paths.items()} == EXPECTED_PATHS
+    assert switch_paths(paths) == EXPECTED_PATHS
 
 
 def test_lifespan_starts_subscription_and_closes_tibber(

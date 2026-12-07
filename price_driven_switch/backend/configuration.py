@@ -260,18 +260,23 @@ def update_max_power(data_dict: dict[str, Any], new_max_power: float) -> dict[st
     return data_dict
 
 
+def _write_settings(new_settings: dict, path: str) -> None:
+    logger.debug(f"Saving settings to {path}")
+    with file_lock:
+        with NamedTemporaryFile("w", delete=False) as tmp:
+            toml.dump(new_settings, tmp)
+        move(tmp.name, path)
+
+
 def save_settings(new_settings: dict, path: str = PATH_SETTINGS) -> None:
+    """Validate and save after a short debounce (for Streamlit's rapid reruns)."""
     # Ensure grid rent settings are present before saving
     new_settings = ensure_grid_rent_settings(new_settings)
     validate_settings(new_settings)
     logger.debug(f"Got settings dict: \n {new_settings}")
 
     def write() -> None:
-        logger.debug(f"Saving settings to {path}")
-        with file_lock:
-            with NamedTemporaryFile("w", delete=False) as tmp:
-                toml.dump(new_settings, tmp)
-            move(tmp.name, path)
+        _write_settings(new_settings, path)
 
     global debounce_timer
     if debounce_timer:
@@ -279,6 +284,21 @@ def save_settings(new_settings: dict, path: str = PATH_SETTINGS) -> None:
     debounce_timer = threading.Timer(debounce_time, write)
     logger.debug(f"Waiting {debounce_time} seconds before saving settings")
     debounce_timer.start()
+
+
+def save_settings_now(new_settings: dict, path: str = PATH_SETTINGS) -> None:
+    """Validate and write at once, cancelling any pending debounced save.
+
+    Used by the HTTP API, where a read right after a write must see it.
+    Raises ``ValueError`` and writes nothing when the settings are invalid.
+    """
+    new_settings = ensure_grid_rent_settings(new_settings)
+    validate_settings(new_settings)
+    global debounce_timer
+    if debounce_timer:
+        debounce_timer.cancel()
+        debounce_timer = None
+    _write_settings(new_settings, path)
 
 
 def save_api_key(api_key: str) -> None:
