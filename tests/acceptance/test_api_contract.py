@@ -20,7 +20,6 @@ from unittest.mock import AsyncMock, PropertyMock, patch
 
 import pytest
 from fastapi import FastAPI
-from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
 import price_driven_switch.__main__ as main_module
@@ -249,14 +248,12 @@ def test_appliance_previous_state(
 
 
 def test_openapi_paths_and_methods_unchanged() -> None:
-    # Read from the route table: on the pre-restructure code `/openapi.json`
-    # itself raised (the `dict[Hashable | None, int]` annotations have no JSON
-    # schema), so the snapshot cannot come from the generated document.
-    paths: dict[str, list[str]] = {}
-    for route in main_module.app.routes:
-        if isinstance(route, APIRoute):
-            methods = sorted(m.lower() for m in route.methods)
-            paths.setdefault(route.path, []).extend(methods)
+    # Read from the generated OpenAPI document. Recent FastAPI (0.165 in uv.lock) mounts
+    # included routers lazily (`app.routes` holds opaque `_IncludedRouter`
+    # entries, not `APIRoute`s), so the public schema is the stable source.
+    # Every endpoint is in the schema (none sets `include_in_schema=False`).
+    schema_paths = main_module.app.openapi()["paths"]
+    paths = {path: sorted(ops) for path, ops in schema_paths.items()}
     assert paths == EXPECTED_PATHS
 
 

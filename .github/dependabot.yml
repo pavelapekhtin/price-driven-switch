@@ -1,0 +1,41 @@
+# Dependabot version updates (PDS-048).
+# - PRs target `staging` (the integration branch); `main` moves only via
+#   scripts/release.sh.
+# - One grouped PR per ecosystem per week keeps the board and PR list quiet.
+# - `pytibber` and `gql` are hard pins (see .rules): never proposed here; moving
+#   them is a deliberate card, checked against the mocked Tibber tests.
+version: 2
+updates:
+  - package-ecosystem: "uv"
+    directory: "/"
+    target-branch: "staging"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "build(uv)"
+    ignore:
+      - dependency-name: "pytibber"
+      - dependency-name: "gql"
+    groups:
+      python-security:
+        applies-to: security-updates
+        patterns: ["*"]
+      python-minor-and-patch:
+        applies-to: version-updates
+        update-types: ["minor", "patch"]
+        patterns: ["*"]
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    target-branch: "staging"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 2
+    commit-message:
+      prefix: "ci(actions)"
+    groups:
+      github-actions:
+        patterns: ["*"]
