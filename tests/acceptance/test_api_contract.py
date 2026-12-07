@@ -104,9 +104,9 @@ def offset() -> Iterator[PropertyMock]:
 @pytest.fixture
 def fresh_app_state(monkeypatch: pytest.MonkeyPatch) -> None:
     """Forget application state left behind by earlier tests in this process."""
-    monkeypatch.setattr(main_module, "tibber_instance", None, raising=False)
-    if hasattr(main_module.app.state, "pds"):
-        monkeypatch.delattr(main_module.app.state, "pds")
+    # Reset to "no state yet"; monkeypatch restores whatever was there afterwards,
+    # so the Tibber fake started by this test's lifespan does not leak out.
+    monkeypatch.setattr(main_module.app.state, "pds", None, raising=False)
 
 
 @pytest.fixture
@@ -258,6 +258,13 @@ def test_openapi_paths_and_methods_unchanged() -> None:
             methods = sorted(m.lower() for m in route.methods)
             paths.setdefault(route.path, []).extend(methods)
     assert paths == EXPECTED_PATHS
+
+
+def test_openapi_document_lists_the_same_paths(client: TestClient) -> None:
+    # New with the api/ package: typed response models make the schema
+    # generate (it raised before), with the same paths and methods.
+    paths = get_json(client, "/openapi.json")["paths"]
+    assert {path: sorted(ops) for path, ops in paths.items()} == EXPECTED_PATHS
 
 
 def test_lifespan_starts_subscription_and_closes_tibber(
