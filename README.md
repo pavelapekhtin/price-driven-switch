@@ -84,8 +84,30 @@ The system uses a binary tree traversal algorithm to evenly spread operating hou
 
 Configure Norwegian grid rent rates:
 - **Include Grid Rent**: Enable/disable grid rent calculations
-- **Seasonal Rates**: Different rates for January-March vs April-December
-- **Day/Night Rates**: Different rates for day (06:00-22:00) and night/weekend periods
+- **Base tariff**: Day/night rates for January-March and April-December, night 22:00-06:00. Applies to dates before the first dated period.
+- **Dated tariff periods**: Each period has a valid-from date, its own night window (for example 20:00-08:00) and day/night rates per season; it applies from that date until the next period starts. Use the same rates in both seasons if your tariff has no seasonal split. Weekends and Norwegian holidays use the night rate all day in every period.
+- Enter rates in øre/kWh **including VAT and taxes** (the same basis as the Tibber price they are added to).
+
+Settings in `settings.toml` (an older flat file without `Periods` keeps working as the base tariff):
+
+```toml
+[Settings.GridRent.JanMar]
+Day = 50.94
+Night = 38.21
+
+[Settings.GridRent.AprDec]
+Day = 59.86
+Night = 47.13
+
+[[Settings.GridRent.Periods]]
+ValidFrom = "2027-01-01"
+NightStart = 20
+NightEnd = 8
+JanMar = { Day = 60.0, Night = 30.0 }
+AprDec = { Day = 60.0, Night = 30.0 }
+```
+
+The Dashboard and Status pages show which tariff applies today and tomorrow.
 
 ### Norgespris Settings
 
