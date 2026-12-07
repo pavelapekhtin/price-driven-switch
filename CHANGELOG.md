@@ -1,3 +1,14 @@
+## 4.4.1 (2026-12-07)
+
+### Fix
+
+- **ci**: put the repo root on pytest's pythonpath
+
+### Refactor
+
+- **api**: serve the app from api.main; __main__ becomes a shim
+- **api**: add api/ package with routers, services and dependencies
+
 ## 4.4.0 (2025-10-21)
 
 ### Feat
