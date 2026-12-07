@@ -1,0 +1,54 @@
+# AGENTS.md
+
+Agent context lives in versioned files, not chat history. Start every thread by reading `./.rules`.
+
+## Starting a kanban card
+
+Cards live **outside the repo**, one frontmatter note each in `~/mainvault/05_Kanban/pds_cards/` (rendered by `05_Kanban/Price Driven Switch.base`), addressed by ref `PDS-###`. Config: `kanban.toml`; MCP server: `pds-kanban` (`.mcp.json`).
+
+- Pull from **Todo**; Backlog only when asked.
+- `/start-card` (no arg → picker; or `PDS-###` / title fragment) moves the card to In Progress and creates a `pds-<n>-<kebab-title>` branch off `staging`.
+- Open PRs with `/pr-open` only. PRs target `staging`.
+- Card frontmatter is the source of truth; the body holds long-form notes. Procedures: `.claude/skills/pds-kanban/SKILL.md`.
+
+## What this is
+
+A small service that exposes on/off states per appliance over HTTP (`GET`) based on the current Tibber power price, optionally limited by a power-draw budget from the Tibber realtime (websocket) subscription. Open source; the author runs it at home.
+
+## Code map
+
+Single package `price_driven_switch/`.
+
+| Path | Holds |
+|---|---|
+| `api/main.py` | FastAPI app (`:8080`, supervisord target `price_driven_switch.api.main:app`): lifespan starts the Tibber realtime subscription and builds `AppState`. |
+| `api/routers/` | `switches.py` (`/api/`, `/previous_setpoints`), `appliances.py` (`/appliances`, `/appliance/{name}`), `meta.py` (`/`, `/subscription_info`). |
+| `api/services.py`, `dependencies.py`, `state.py`, `schemas.py`, `logging_setup.py` | Switch-state computation and power limiting; FastAPI deps (settings re-read per request, `AppState`, Tibber); per-process `AppState`; pydantic response models; loguru sinks (`logs/fast_api.log`). |
+| `__main__.py` | Thin legacy shim re-exporting `app` from `api/main.py`. |
+| `backend/configuration.py` | Loads/saves `config/settings.toml` (setpoints, appliances, max power, token → `TIBBER_TOKEN`). |
+| `backend/prices.py`, `price_file.py` | Price data model and the `config/prices.json` cache; tomorrow's prices are fetched after ~13:30. |
+| `backend/switch_logic.py` | `set_price_only_based_states`, `limit_power` (power-reserve feedback loop). |
+| `backend/tibber_connection.py` | Tibber REST + realtime subscription (`TibberRealtimeConnection`). |
+| `backend/grid_rent.py` | Grid-rent (nettleie) cost on top of spot price. |
+| `backend/logging_utils.py` | Structured switch-decision logging. |
+| `frontend/` | Streamlit UI (`:8501`): `1_📊_Dashboard.py`, `pages/` Settings and Status, helpers in `st_functions.py`. |
+| `config/supervisord.conf` | Runs uvicorn and streamlit in one container. |
+| `nginx/` | Reverse proxy image (port 80). |
+| `tests/` | `unit/`, `integration/`, `acceptance/`, `frontend/`; fixtures in `tests/fixtures/`. |
+
+## Commands
+
+```bash
+uv sync                      # install (dev group included)
+uv run pytest -m unit        # unit tests
+uv run ruff check && uv run ruff format --check
+uv run cz bump --dry-run     # preview next version
+make help                    # the same, as targets
+```
+
+## Release and deploy
+
+- Versioning: Conventional Commits → `uv run cz bump` rewrites `CHANGELOG.md` and `project.version`; tags are **bare versions** (`4.4.0`). Never hand-edit either.
+- `./scripts/release.sh` merges `staging` → `main`, checks, bumps, pushes the tag. CI (`test-and-publish.yml`) then builds and pushes `pavelapekhtin/price-driven-switch` and the nginx image to Docker Hub.
+- Production pulls the published image from Docker Hub (`docker-compose.yml`, `:latest`); it never builds. Deploy = `docker compose pull && docker compose up -d` on the host. Runbook: `docs/runbooks/release.md`. Agents never touch the production host.
+- **Public repo:** never commit hostnames, IPs, tokens or `.env` values; cards and personal paths stay in the vault.
