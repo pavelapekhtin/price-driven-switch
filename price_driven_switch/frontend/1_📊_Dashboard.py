@@ -1,5 +1,6 @@
 import asyncio
 import os
+from datetime import date, timedelta
 
 import pandas as pd
 import streamlit as st
@@ -12,6 +13,7 @@ from price_driven_switch.backend.price_file import PriceFile
 from price_driven_switch.backend.prices import Prices
 from price_driven_switch.frontend.st_functions import (
     check_token,
+    describe_grid_rent,
     generate_sliders,
     load_setpoints,
     load_settings_file,
@@ -96,10 +98,17 @@ async def main():
     today_prices_df = pd.DataFrame({"Prices": pd.Series(today_prices_list) * 100})
     tomo_prices_df = pd.DataFrame({"Prices": pd.Series(tomo_prices_list) * 100})
 
+    grid_rent = settings.get("Settings", {}).get("GridRent", {})
+    today = date.today()
+
     st.subheader("Today")
+    if include_grid_rent and grid_rent:
+        st.caption(describe_grid_rent(today, grid_rent))
     plot_prices(today_prices_df, slider_values, today_prices_list, show_time=True)
 
     st.subheader("Tomorrow")
+    if include_grid_rent and grid_rent:
+        st.caption(describe_grid_rent(today + timedelta(days=1), grid_rent))
     plot_prices(tomo_prices_df, slider_values, tomo_prices_list, show_time=False)
 
 
