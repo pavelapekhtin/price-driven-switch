@@ -63,3 +63,42 @@ jobs:
             echo "::error::build output contains a hostname or IP"
             exit 1
           fi
+
+  openapi-drift:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up uv and Python
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.11"
+          enable-cache: true
+
+      - name: Install Python dependencies
+        run: uv sync --locked
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: web/.nvmrc
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install web dependencies
+        run: npm ci
+        working-directory: web
+
+      - name: Regenerate web/openapi.json
+        run: uv run python scripts/export_openapi.py
+
+      - name: Regenerate web/src/api/schema.d.ts
+        run: npm run gen:api
+        working-directory: web
+
+      - name: Fail on drift
+        run: |
+          if ! git diff --exit-code web/openapi.json web/src/api/schema.d.ts; then
+            echo "::error::web/openapi.json or web/src/api/schema.d.ts is stale. Regenerate and commit: uv run python scripts/export_openapi.py && (cd web && npm run gen:api)"
+            exit 1
+          fi
