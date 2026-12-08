@@ -1,9 +1,11 @@
 # Use an official Python runtime as a parent image
-FROM python:3.11
+FROM python:3.11-slim
 
 # Set environment variables to make Python output unbuffered and disable creation of .pyc files
 ENV PYTHONUNBUFFERED=1 \
-    PYTHONDONTWRITEBYTECODE=1
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONPATH=/app \
+    PATH="/app/.venv/bin:$PATH"
 
 # Set the working directory in the container
 WORKDIR /app
@@ -11,21 +13,18 @@ WORKDIR /app
 # Install only required packages and clean up cache to minimize image size and attack surface
 RUN apt-get update && apt-get install -y --no-install-recommends \
     supervisor \
-    neovim \
-    less \
     && rm -rf /var/lib/apt/lists/*
 
-# Copy project files
-COPY pyproject.toml /app/
-COPY price_driven_switch/ /app/price_driven_switch
-COPY README.md /app/README.md
-COPY price_driven_switch/config/supervisord.conf /etc/supervisor/conf.d/supervisord.conf
-
-# Install uv and project dependencies
-# Pin pytibber and gql to working versions from uv.lock
+# Install locked production dependencies first (cached until the lock changes).
+# uv.lock is authoritative: --locked fails the build if it is out of date, so
+# the image gets exactly the versions CI tested (incl. pytibber and gql pins).
+COPY pyproject.toml uv.lock README.md /app/
 RUN pip install --no-cache-dir uv && \
-    uv pip install --system "gql[all]==3.5.0" "pytibber==0.30.8" && \
-    uv pip install --system -e .
+    uv sync --locked --no-dev --no-install-project --no-cache
+
+# Copy application code (importable via PYTHONPATH=/app)
+COPY price_driven_switch/ /app/price_driven_switch
+COPY price_driven_switch/config/supervisord.conf /etc/supervisor/conf.d/supervisord.conf
 
 # Create a non-root user and change ownership of the working directory
 RUN useradd -m appuser && chown -R appuser /app
