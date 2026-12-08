@@ -26,6 +26,7 @@ from price_driven_switch.backend.configuration import (
 from price_driven_switch.backend.day_hours import (
     DEFAULT_TIMEZONE,
     hour_index,
+    hour_starts,
     settings_timezone,
 )
 from price_driven_switch.backend.grid_rent import (
@@ -100,7 +101,9 @@ def day_totals(api_dict: dict, settings: dict[str, Any], day: s.Day) -> list[flo
     if not energy or not section.get("IncludeGridRent", True):
         return energy
     midnight = datetime.combine(day_date(day), time())
-    return add_grid_rent_to_prices(energy, midnight, section.get("GridRent", {}))
+    return add_grid_rent_to_prices(
+        energy, midnight, section.get("GridRent", {}), settings_timezone(settings)
+    )
 
 
 def build_prices(
@@ -114,11 +117,13 @@ def build_prices(
     energy = prices.energy_prices(day)
     totals = day_totals(api_dict, settings, day)
 
+    # `hour` is the position in the day's list; `start` is its local clock time
+    # (they differ after a DST change, PDS-075).
+    starts = hour_starts(the_date, settings_timezone(settings), len(energy))
     hours = []
-    for hour, energy_nok in enumerate(energy):
-        start = datetime.combine(the_date, time(hour))
+    for (hour, energy_nok), start in zip(enumerate(energy), starts, strict=True):
         tariff = get_active_tariff(start, grid_config)
-        night = is_night_time(hour, tariff["NightStart"], tariff["NightEnd"])
+        night = is_night_time(start.hour, tariff["NightStart"], tariff["NightEnd"])
         hours.append(
             s.HourPrice(
                 hour=hour,
@@ -156,7 +161,9 @@ def build_prices(
 def day_night(settings: dict[str, Any], day: s.Day, hours: int) -> list[bool]:
     """Per hour of the day: in the tariff's night window (the scheduling window)."""
     grid_config = _settings_section(settings).get("GridRent", {}) or {}
-    return night_window_hours(day_date(day), grid_config, hours=hours)
+    return night_window_hours(
+        day_date(day), grid_config, hours=hours, tz=settings_timezone(settings)
+    )
 
 
 def mode_plan(fields: s.ModeFields, totals: list[float], night: list[bool]) -> DayPlan:
@@ -219,15 +226,24 @@ def _mode_toml(fields: s.ModeFields) -> dict[str, Any]:
 
 
 def _next_change(
-    current: bool, today_rest: list[bool], tomorrow: list[bool], hour_now: int
+    current: bool,
+    today_rest: list[bool],
+    tomorrow: list[bool],
+    hour_now: int,
+    tz: ZoneInfo,
 ) -> datetime | None:
+    """Local start time of the next hour whose state differs from `current`.
+
+    Positions map to clock times through the day's real hours (PDS-075)."""
     today = now().date()
+    starts = hour_starts(today, tz, hour_now + 1 + len(today_rest))
     for offset, on in enumerate(today_rest, start=hour_now + 1):
         if on != current:
-            return datetime.combine(today, time(offset))
-    for hour, on in enumerate(tomorrow):
+            return starts[offset]
+    tomorrow_starts = hour_starts(today + timedelta(days=1), tz, len(tomorrow))
+    for start, on in zip(tomorrow_starts, tomorrow, strict=True):
         if on != current:
-            return datetime.combine(today + timedelta(days=1), time(hour))
+            return start
     return None
 
 
@@ -240,8 +256,9 @@ def _current_state(
     tz: ZoneInfo | None = None,
 ) -> s.CurrentState | None:
     hours = plan.hours
+    tz = tz or ZoneInfo(DEFAULT_TIMEZONE)
     # Position in today's hour list, not the clock hour (they differ on DST days).
-    hour_now = hour_index(now(), tz or ZoneInfo(DEFAULT_TIMEZONE))
+    hour_now = hour_index(now(), tz)
     if hour_now >= len(hours):
         return None
     price_on = hours[hour_now]
@@ -264,7 +281,7 @@ def _current_state(
         price_on=price_on,
         reason=reason,
         next_change=_next_change(
-            price_on, hours[hour_now + 1 :], tomorrow_hours, hour_now
+            price_on, hours[hour_now + 1 :], tomorrow_hours, hour_now, tz
         ),
     )
 

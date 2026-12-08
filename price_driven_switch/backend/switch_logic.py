@@ -152,7 +152,7 @@ def set_price_only_based_states(
     hour = current_hour_index(tz) if hour_now is None else hour_now
     the_date = datetime.now().date() if today is None else today
     grid_config = settings.get("Settings", {}).get("GridRent", {}) or {}
-    night = night_window_hours(the_date, grid_config, hours=len(prices))
+    night = night_window_hours(the_date, grid_config, hours=len(prices), tz=tz)
     states = output["on"].tolist()
     for name in scheduled:
         appliance = appliances[name]

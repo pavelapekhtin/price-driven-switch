@@ -2,7 +2,11 @@ from collections import defaultdict
 from datetime import datetime, timedelta
 
 from price_driven_switch.backend.configuration import load_settings_file
-from price_driven_switch.backend.day_hours import current_hour_index, settings_timezone
+from price_driven_switch.backend.day_hours import (
+    current_hour_index,
+    hours_in_day,
+    settings_timezone,
+)
 from price_driven_switch.backend.grid_rent import add_grid_rent_to_prices
 
 
@@ -131,8 +135,11 @@ class Prices:
         settings = self.settings.get("Settings", {})
         if settings.get("UseNorgespris", False):
             norgespris_rate = settings.get("NorgesprisRate", 50.0)
-            # Convert from øre to NOK to match Tibber API format
-            return [norgespris_rate / 100.0] * 24
+            day = datetime.now().date() + timedelta(days=int(today_tomo != "today"))
+            hours = hours_in_day(day, settings_timezone(self.settings))
+            # Convert from øre to NOK to match Tibber API format; one price per
+            # real hour, like Tibber (23 or 25 on DST days).
+            return [norgespris_rate / 100.0] * hours
         return self._load_prices(today_tomo)
 
     def _with_grid_rent(self, base_prices: list[float], days_ahead: int) -> list[float]:
@@ -142,7 +149,12 @@ class Prices:
         day = datetime.now().replace(
             hour=0, minute=0, second=0, microsecond=0
         ) + timedelta(days=days_ahead)
-        return add_grid_rent_to_prices(base_prices, day, settings.get("GridRent", {}))
+        return add_grid_rent_to_prices(
+            base_prices,
+            day,
+            settings.get("GridRent", {}),
+            settings_timezone(self.settings),
+        )
 
     def _load_prices(self, today_tomo: str) -> list[float]:
         api_dict = self.price_dict
