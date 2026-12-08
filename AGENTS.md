@@ -22,13 +22,14 @@ Single package `price_driven_switch/`.
 | Path | Holds |
 |---|---|
 | `api/main.py` | FastAPI app (`:8080`, supervisord target `price_driven_switch.api.main:app`): lifespan starts the Tibber realtime subscription and builds `AppState`. |
-| `api/routers/` | `switches.py` (`/api/`, `/previous_setpoints`), `appliances.py` (`/appliances`, `/appliance/{name}`), `meta.py` (`/`, `/subscription_info`). UI API for the new frontend under `/api/ui/` (polled, no websocket): `ui_prices.py` (`/prices`), `ui_schedule.py` (`/schedule`), `ui_settings.py` (`/settings/...`), `ui_status.py` (`/status`), `ui_logs.py` (`/logs`). |
+| `api/routers/` | `switches.py` (`/api/`, `/previous_setpoints`), `appliances.py` (`/appliances`, `/appliance/{name}`), `meta.py` (`/`, `/subscription_info`). UI API for the new frontend under `/api/ui/` (polled, no websocket): `ui_prices.py` (`/prices`), `ui_schedule.py` (`/schedule`, `POST /schedule/preview`), `ui_settings.py` (`/settings/...`), `ui_status.py` (`/status`), `ui_logs.py` (`/logs`). |
 | `api/services.py`, `dependencies.py`, `state.py`, `schemas.py`, `logging_setup.py` | Switch-state computation and power limiting (also records last decision time and limiting event); FastAPI deps (settings re-read per request, `AppState`, Tibber); per-process `AppState`; pydantic response models; loguru sinks (`logs/fast_api.log`). |
 | `api/ui_services.py`, `ui_schemas.py`, `log_reader.py` | UI API: price split, schedule computed on request, settings writes via `save_settings_now`, status, log parsing; typed snake_case models for the TypeScript client. Never returns the Tibber token. |
 | `__main__.py` | Thin legacy shim re-exporting `app` from `api/main.py`. |
 | `backend/configuration.py` | Loads/saves `config/settings.toml` (setpoints, appliances, max power, token → `TIBBER_TOKEN`). |
 | `backend/prices.py`, `price_file.py` | Price data model and the `config/prices.json` cache; tomorrow's prices are fetched after 13:20 (`TOMORROW_REFRESH_TIME`). |
-| `backend/switch_logic.py` | `set_price_only_based_states`, `limit_power` (power-reserve feedback loop). |
+| `backend/switch_logic.py` | `set_price_only_based_states` (per appliance `Mode`: `price_limit` Setpoint rule, or `cheapest_hours` via the scheduler), `limit_power` (power-reserve feedback loop, trims both modes). |
+| `backend/scheduler.py` | Pure cheapest-hours scheduler: N hours of one calendar day, spread as a max-gap limit, solved exactly by DP; preview summary numbers. |
 | `backend/tibber_connection.py` | Tibber REST + realtime subscription (`TibberRealtimeConnection`). |
 | `backend/grid_rent.py` | Grid-rent (nettleie) cost on top of spot price. |
 | `backend/logging_utils.py` | Structured switch-decision logging. |

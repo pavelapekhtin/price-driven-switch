@@ -25,6 +25,7 @@ in the totals does not break ties.
 import math
 from dataclasses import dataclass
 from functools import lru_cache
+from itertools import pairwise
 
 _SCALE = 1_000_000  # prices compared as integers, micro-units
 
@@ -39,7 +40,9 @@ def max_gap(hours_per_day: int, spread: float, hours: int = 24) -> int:
     return math.floor(unlimited - spread * (unlimited - even) + 0.5)
 
 
-def cheapest_hours(prices: list[float], hours_per_day: int, spread: float) -> list[bool]:
+def cheapest_hours(
+    prices: list[float], hours_per_day: int, spread: float
+) -> list[bool]:
     """On/off per hour for one day; an empty list when the day has no prices."""
     _validate(hours_per_day, spread)
     if not prices:
@@ -57,7 +60,7 @@ def longest_break(states: list[bool]) -> int:
     on = [hour for hour, state in enumerate(states) if state]
     if not on:
         return len(states)
-    gaps = [later - earlier - 1 for earlier, later in zip(on, on[1:], strict=False)]
+    gaps = [later - earlier - 1 for earlier, later in pairwise(on)]
     gaps.append(on[0] + len(states) - 1 - on[-1])
     return max(gaps)
 

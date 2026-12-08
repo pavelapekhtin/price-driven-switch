@@ -6,7 +6,7 @@ from copy import deepcopy
 from datetime import date
 from shutil import move
 from tempfile import NamedTemporaryFile
-from typing import Any
+from typing import Any, Literal
 
 import toml
 from dotenv import load_dotenv, set_key
@@ -167,10 +167,29 @@ def create_default_settings_if_none(
             logger.warning(f"Could not check/update grid rent settings in {path}: {e}")
 
 
+ApplianceMode = Literal["price_limit", "cheapest_hours"]
+
+
 class Appliance(BaseModel):
+    """One appliance. Files without Mode keep working as `price_limit`.
+
+    `price_limit`: on when Setpoint >= the hour's price offset.
+    `cheapest_hours`: on in the HoursPerDay hours the scheduler picks
+    (backend/scheduler.py), spaced by Spread; Setpoint is ignored.
+    """
+
     Power: float
     Priority: int = Field(..., ge=1)
     Setpoint: float = Field(..., ge=0, le=1)  # Setpoint must be between 0 and 1
+    Mode: ApplianceMode = "price_limit"
+    HoursPerDay: int | None = Field(default=None, ge=1, le=24)
+    Spread: float = Field(default=0.5, ge=0, le=1)
+
+    @model_validator(mode="after")
+    def hours_when_cheapest(self) -> "Appliance":
+        if self.Mode == "cheapest_hours" and self.HoursPerDay is None:
+            raise ValueError("HoursPerDay is required in cheapest_hours mode")
+        return self
 
 
 class GridRentRates(BaseModel):

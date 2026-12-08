@@ -21,6 +21,7 @@ import pandas as pd
 import pytest
 import toml
 from fastapi.testclient import TestClient
+from freezegun import freeze_time
 
 import price_driven_switch.__main__ as main_module
 from price_driven_switch.api import ui_services
@@ -373,6 +374,8 @@ def test_settings_read(client: TestClient) -> None:
             "name": "Boiler",
             "mode": "price_limit",
             "setpoint": 0.5,
+            "hours_per_day": None,
+            "spread": 0.5,
             "power_kw": 1.5,
             "priority": 2,
         },
@@ -380,6 +383,8 @@ def test_settings_read(client: TestClient) -> None:
             "name": "Floor",
             "mode": "price_limit",
             "setpoint": 1.0,
+            "hours_per_day": None,
+            "spread": 0.5,
             "power_kw": 0.8,
             "priority": 1,
         },
@@ -414,11 +419,17 @@ def test_appliance_add_edit_rename_remove(
     new = {"name": "Hot Tub", "setpoint": 0.25, "power_kw": 3.0, "priority": 3}
     response = client.post("/api/ui/settings/appliances", json=new)
     assert response.status_code == 201, response.text
-    assert response.json() == new | {"mode": "price_limit"}
+    assert response.json() == new | {
+        "mode": "price_limit",
+        "hours_per_day": None,
+        "spread": 0.5,
+    }
     assert saved_settings(settings_dir)["Appliances"]["Hot Tub"] == {
         "Setpoint": 0.25,
         "Power": 3.0,
         "Priority": 3,
+        "Mode": "price_limit",
+        "Spread": 0.5,
     }
     assert client.post("/api/ui/settings/appliances", json=new).status_code == 409
 
@@ -749,6 +760,7 @@ def test_openapi_lists_ui_paths(client: TestClient) -> None:
     assert ui == {
         "/api/ui/prices": ["get"],
         "/api/ui/schedule": ["get"],
+        "/api/ui/schedule/preview": ["post"],
         "/api/ui/settings": ["get"],
         "/api/ui/settings/appliances": ["get", "post"],
         "/api/ui/settings/appliances/{name}": ["delete", "put"],
@@ -809,3 +821,192 @@ def test_no_ui_endpoint_returns_the_token(
     assert len(bodies) > 15
     for body in bodies:
         assert SECRET not in body
+
+
+# Cheapest-hours mode (PDS-070) --------------------------------------------------
+# Today's totals in øre: night hours 0-7 are 80-87 and 20-23 are 100-103 (spot
+# plus 30), day hours 8-19 are 118-129 (spot plus 60). The 3 cheapest are 0-2.
+
+TANK = {
+    "name": "Floor",
+    "mode": "cheapest_hours",
+    "setpoint": 1.0,
+    "hours_per_day": 3,
+    "spread": 0.0,
+    "power_kw": 0.8,
+    "priority": 1,
+}
+
+
+def set_tank(client: TestClient, **fields: Any) -> dict:
+    response = client.put("/api/ui/settings/appliances/Floor", json=TANK | fields)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def test_cheapest_hours_appliance_is_stored_and_read(
+    client: TestClient, settings_dir: Path
+) -> None:
+    assert set_tank(client) == TANK
+    assert saved_settings(settings_dir)["Appliances"]["Floor"] == {
+        "Setpoint": 1.0,
+        "Power": 0.8,
+        "Priority": 1,
+        "Mode": "cheapest_hours",
+        "HoursPerDay": 3,
+        "Spread": 0.0,
+    }
+    floor = get_json(client, "/api/ui/settings")["appliances"][1]
+    assert floor == TANK
+
+    # Back to price_limit: the stale hours are dropped, the mode is stored.
+    back = TANK | {"mode": "price_limit", "hours_per_day": None}
+    assert client.put("/api/ui/settings/appliances/Floor", json=back).is_success
+    stored = saved_settings(settings_dir)["Appliances"]["Floor"]
+    assert stored["Mode"] == "price_limit"
+    assert "HoursPerDay" not in stored
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"hours_per_day": 0},
+        {"hours_per_day": 25},
+        {"hours_per_day": None},
+        {"spread": 1.5},
+        {"spread": -0.1},
+        {"mode": "sometimes"},
+    ],
+)
+def test_cheapest_hours_fields_are_validated(
+    client: TestClient, settings_dir: Path, fields: dict
+) -> None:
+    before = saved_settings(settings_dir)
+    response = client.put("/api/ui/settings/appliances/Floor", json=TANK | fields)
+    assert response.status_code == 422
+    new = TANK | {"name": "New"} | fields
+    assert client.post("/api/ui/settings/appliances", json=new).status_code == 422
+    assert saved_settings(settings_dir) == before
+
+
+def test_schedule_reports_cheapest_hours_mode_and_reason(client: TestClient) -> None:
+    set_tank(client)
+    boiler, floor = get_json(client, "/api/ui/schedule")["appliances"]
+    assert floor["mode"] == "cheapest_hours"
+    assert floor["hours_per_day"] == 3
+    assert floor["spread"] == 0.0
+    assert floor["cutoff"] is None
+    assert floor["hours"] == [h < 3 for h in range(24)]
+    # 14:10 is not among the chosen hours; tomorrow is unpublished.
+    assert floor["current"] == {
+        "on": False,
+        "price_on": False,
+        "reason": "not_cheapest_hours",
+        "next_change": None,
+    }
+    assert boiler["mode"] == "price_limit"
+    assert boiler["hours_per_day"] is None
+    assert boiler["current"]["reason"] == "above_limit"
+
+
+def test_schedule_cheapest_hours_on_and_held_off(client: TestClient) -> None:
+    set_tank(client, hours_per_day=24)
+    floor = get_json(client, "/api/ui/schedule")["appliances"][1]
+    assert floor["current"]["reason"] == "cheapest_hours"
+    state = client.app.state.pds  # type: ignore[attr-defined]
+    state.previous_switch_states = pd.DataFrame(
+        {"Setpoint": [0.5, 1.0], "Power": [1.5, 0.8], "Priority": [2, 1]}
+        | {"on": [False, False]},
+        index=pd.Index(["Boiler", "Floor"], name="Appliance"),
+    )
+    floor = get_json(client, "/api/ui/schedule")["appliances"][1]
+    assert floor["current"]["reason"] == "held_off"
+
+
+def test_api_switches_cheapest_hours_appliance_by_the_clock(
+    client: TestClient, fake_tibber: FakeTibber
+) -> None:
+    set_tank(client)
+    fake_tibber.set(0)  # no power limiting
+    with patch.object(Prices, "offset_now", new_callable=PropertyMock) as offset:
+        offset.return_value = 0.9
+        with freeze_time("2026-12-07 01:30"):
+            night = client.get("/api/")
+        with freeze_time("2026-12-07 14:10"):
+            day = client.get("/api/")
+            single = client.get("/appliance/Floor")
+    # Same shape as before: appliance name -> 0/1.
+    assert night.json() == {"Boiler": 0, "Floor": 1}
+    assert day.json() == {"Boiler": 0, "Floor": 0}
+    assert single.json() == 0
+
+
+def test_preview_cheapest_hours_does_not_save(
+    client: TestClient, settings_dir: Path
+) -> None:
+    before = saved_settings(settings_dir)
+    response = client.post(
+        "/api/ui/schedule/preview",
+        json={"mode": "cheapest_hours", "hours_per_day": 3, "spread": 0.0},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json() == {
+        "day": "today",
+        "date": "2026-12-07",
+        "published": True,
+        "hours": [h < 3 for h in range(24)],
+        "summary": {
+            "hours_on": 3,
+            "average_on_price": 81.0,
+            "day_average_price": 106.5,
+            "longest_break": 21,
+        },
+    }
+    assert saved_settings(settings_dir) == before
+
+
+def test_preview_spread_and_price_limit(client: TestClient) -> None:
+    body = client.post(
+        "/api/ui/schedule/preview",
+        json={"mode": "cheapest_hours", "hours_per_day": 3, "spread": 1.0},
+    ).json()
+    # Gaps of exactly 7: f, f+8, f+16. f = 4 costs 84 + 122 + 100, the least.
+    assert [h for h, on in enumerate(body["hours"]) if on] == [4, 12, 20]
+    assert body["summary"]["longest_break"] == 7
+
+    body = client.post(
+        "/api/ui/schedule/preview", json={"mode": "price_limit", "setpoint": 0.5}
+    ).json()
+    assert body["hours"] == [h < 8 or h >= 20 for h in range(24)]
+    assert body["summary"]["hours_on"] == 12
+    assert body["summary"]["average_on_price"] == 89.5
+    assert body["summary"]["longest_break"] == 12
+
+
+def test_preview_tomorrow_unpublished(client: TestClient) -> None:
+    body = client.post(
+        "/api/ui/schedule/preview",
+        json={"mode": "cheapest_hours", "hours_per_day": 3, "day": "tomorrow"},
+    ).json()
+    assert body["published"] is False
+    assert body["hours"] == []
+    assert body["summary"] == {
+        "hours_on": 0,
+        "average_on_price": None,
+        "day_average_price": None,
+        "longest_break": 0,
+    }
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"mode": "cheapest_hours"},
+        {"mode": "cheapest_hours", "hours_per_day": 0},
+        {"mode": "cheapest_hours", "hours_per_day": 3, "spread": 2},
+        {"mode": "price_limit", "setpoint": 1.5},
+        {"mode": "price_limit", "setpoint": 0.5, "day": "yesterday"},
+    ],
+)
+def test_preview_validates(client: TestClient, body: dict) -> None:
+    assert client.post("/api/ui/schedule/preview", json=body).status_code == 422

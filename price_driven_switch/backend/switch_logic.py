@@ -1,5 +1,6 @@
 # mypy: disable-error-code="index,operator"
 # pyright: reportGeneralTypeIssues=false, reportArgumentType=false, reportOperatorIssue=false
+from datetime import datetime
 from typing import Any
 
 import pandas as pd
@@ -9,6 +10,9 @@ from price_driven_switch.backend.logging_utils import (
     log_switch_decision_summary,
     structured_logger,
 )
+from price_driven_switch.backend.scheduler import cheapest_hours
+
+DEFAULT_SPREAD = 0.5
 
 
 def load_appliances_df(settings: dict[str, Any]) -> pd.DataFrame:
@@ -31,10 +35,54 @@ def get_price_based_states(
     return appliance_df
 
 
+def is_cheapest_hours(appliance: dict[str, Any]) -> bool:
+    return appliance.get("Mode", "price_limit") == "cheapest_hours"
+
+
+def cheapest_hours_states(
+    appliance: dict[str, Any], today_prices: list[float]
+) -> list[bool]:
+    """Today's on/off per hour for a cheapest_hours appliance."""
+    return cheapest_hours(
+        today_prices,
+        int(appliance["HoursPerDay"]),
+        float(appliance.get("Spread", DEFAULT_SPREAD)),
+    )
+
+
 def set_price_only_based_states(
-    settings: dict[str, Any], offset_now: float
+    settings: dict[str, Any],
+    offset_now: float,
+    today_prices: list[float] | None = None,
+    hour_now: int | None = None,
 ) -> pd.DataFrame:
+    """On/off per appliance before power limiting.
+
+    `price_limit` appliances (the default) are on when Setpoint >= offset_now.
+    `cheapest_hours` appliances follow the scheduler over today's total prices
+    at `hour_now` (default: the current hour); without prices they stay off.
+    """
     output = get_price_based_states(load_appliances_df(settings), offset_now)
+    appliances = settings["Appliances"]
+    scheduled = [name for name, a in appliances.items() if is_cheapest_hours(a)]
+    if not scheduled:
+        return output
+    prices = today_prices or []
+    hour = datetime.now().hour if hour_now is None else hour_now
+    states = output["on"].tolist()
+    for name in scheduled:
+        appliance = appliances[name]
+        hours = cheapest_hours_states(appliance, prices)
+        on = bool(hours[min(hour, len(hours) - 1)]) if hours else False
+        states[output.index.get_loc(name)] = on
+        structured_logger.logger.log_cheapest_hours_schedule(
+            name,
+            int(appliance["HoursPerDay"]),
+            float(appliance.get("Spread", DEFAULT_SPREAD)),
+            [h for h, h_on in enumerate(hours) if h_on],
+            on,
+        )
+    output["on"] = [bool(state) for state in states]
     return output
 
 
