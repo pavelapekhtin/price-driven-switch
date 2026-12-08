@@ -12,11 +12,14 @@ from pydantic import BaseModel, Field, model_validator
 
 Day = Literal["today", "tomorrow"]
 PriceSource = Literal["spot", "norgespris"]
-ApplianceMode = Literal["price_limit"]
-# within_limit / above_limit: the hour's price is inside / outside the
-# appliance's price limit. cheapest_hours: reserved for the cheapest-hours mode.
-# held_off: the price rule says on but power limiting keeps it off.
-StateReason = Literal["within_limit", "above_limit", "cheapest_hours", "held_off"]
+ApplianceMode = Literal["price_limit", "cheapest_hours"]
+# price_limit mode: within_limit / above_limit, the hour's price is inside /
+# outside the appliance's price limit. cheapest_hours mode: cheapest_hours /
+# not_cheapest_hours, the hour is / is not among the hours the scheduler chose.
+# held_off (either mode): the schedule says on but power limiting keeps it off.
+StateReason = Literal[
+    "within_limit", "above_limit", "cheapest_hours", "not_cheapest_hours", "held_off"
+]
 LogLevel = Literal["DEBUG", "INFO", "SUCCESS", "WARNING", "ERROR", "CRITICAL"]
 LogCategory = Literal["SWITCH", "SYSTEM", "TIBBER", "OTHER"]
 LogCategoryFilter = Literal["ALL", "SWITCH", "SYSTEM", "TIBBER", "OTHER"]
@@ -66,12 +69,41 @@ class PricesResponse(BaseModel):
 # Schedule --------------------------------------------------------------------
 
 
+class ModeFields(BaseModel):
+    """The appliance's mode and its parameters, shared by settings and preview."""
+
+    mode: ApplianceMode = "price_limit"
+    setpoint: float = Field(
+        ge=0,
+        le=1,
+        description="Share of the day's price range; ignored in cheapest_hours",
+    )
+    hours_per_day: int | None = Field(
+        default=None,
+        ge=1,
+        le=24,
+        description="On-hours per day; required in cheapest_hours, else ignored",
+    )
+    spread: float = Field(
+        default=0.5,
+        ge=0,
+        le=1,
+        description="cheapest_hours only: 0 = the cheapest hours, 1 = evenly spread",
+    )
+
+    @model_validator(mode="after")
+    def hours_when_cheapest(self) -> "ModeFields":
+        if self.mode == "cheapest_hours" and self.hours_per_day is None:
+            raise ValueError("hours_per_day is required in cheapest_hours mode")
+        return self
+
+
 class CurrentState(BaseModel):
     on: bool = Field(description="State after power limiting (last decision)")
-    price_on: bool = Field(description="State the price rule alone gives")
+    price_on: bool = Field(description="State the mode's schedule alone gives")
     reason: StateReason
     next_change: dt.datetime | None = Field(
-        description="Start of the next hour whose price-rule state differs"
+        description="Start of the next hour whose scheduled state differs"
     )
 
 
@@ -79,10 +111,13 @@ class ApplianceSchedule(BaseModel):
     name: str
     mode: ApplianceMode
     setpoint: float
+    hours_per_day: int | None
+    spread: float
     cutoff: float | None = Field(
-        description="Price at the appliance's limit for the day, øre/kWh"
+        description="Price at the appliance's limit for the day, øre/kWh; "
+        "None in cheapest_hours mode"
     )
-    hours: list[bool] = Field(description="Price-rule on/off per hour")
+    hours: list[bool] = Field(description="Scheduled on/off per hour")
     current: CurrentState | None = Field(description="Only for today")
 
 
@@ -93,13 +128,36 @@ class ScheduleResponse(BaseModel):
     appliances: list[ApplianceSchedule]
 
 
+class PreviewRequest(ModeFields):
+    """Draft appliance settings to preview; nothing is saved."""
+
+    setpoint: float = Field(default=0.5, ge=0, le=1)
+    day: Day = "today"
+
+
+class PreviewSummary(BaseModel):
+    hours_on: int
+    average_on_price: float | None = Field(description="øre/kWh")
+    day_average_price: float | None = Field(description="øre/kWh")
+    longest_break: int = Field(
+        description="Longest run of off-hours, the run across midnight counted "
+        "as one (the plan repeats daily)"
+    )
+
+
+class PreviewResponse(BaseModel):
+    day: Day
+    date: dt.date
+    published: bool
+    hours: list[bool]
+    summary: PreviewSummary
+
+
 # Settings --------------------------------------------------------------------
 
 
-class ApplianceSettings(BaseModel):
+class ApplianceSettings(ModeFields):
     name: str = Field(min_length=1)
-    mode: ApplianceMode = "price_limit"
-    setpoint: float = Field(ge=0, le=1, description="Share of the day's price range")
     power_kw: float = Field(ge=0)
     priority: int = Field(ge=1, description="1 is switched off first when limiting")
 

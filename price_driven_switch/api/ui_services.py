@@ -33,6 +33,7 @@ from price_driven_switch.backend.grid_rent import (
 )
 from price_driven_switch.backend.price_file import TOMORROW_REFRESH_TIME, PriceFile
 from price_driven_switch.backend.prices import Prices
+from price_driven_switch.backend.scheduler import cheapest_hours, schedule_summary
 from price_driven_switch.backend.tibber_connection import (
     TibberConnection,
     TibberRealtimeConnection,
@@ -146,6 +147,27 @@ def appliance_hours(setpoint: float, totals: list[float]) -> list[bool]:
     return [setpoint >= offset for offset in Prices.hour_offsets(totals)]
 
 
+def mode_hours(fields: s.ModeFields, totals: list[float]) -> list[bool]:
+    """Scheduled state per hour in the appliance's mode; [] without prices."""
+    if not totals:
+        return []
+    if fields.mode == "cheapest_hours":
+        assert fields.hours_per_day is not None  # ModeFields guarantees it
+        return cheapest_hours(totals, fields.hours_per_day, fields.spread)
+    return appliance_hours(fields.setpoint, totals)
+
+
+def mode_fields(appliance: dict[str, Any]) -> s.ModeFields:
+    """The mode part of a settings.toml appliance (no Mode means price_limit)."""
+    hours = appliance.get("HoursPerDay")
+    return s.ModeFields(
+        mode=appliance.get("Mode", "price_limit"),
+        setpoint=float(appliance["Setpoint"]),
+        hours_per_day=int(hours) if hours is not None else None,
+        spread=float(appliance.get("Spread", 0.5)),
+    )
+
+
 def _next_change(
     current: bool, today_rest: list[bool], tomorrow: list[bool], hour_now: int
 ) -> datetime | None:
@@ -164,6 +186,7 @@ def _current_state(
     hours: list[bool],
     tomorrow_hours: list[bool],
     state: AppState,
+    mode: s.ApplianceMode = "price_limit",
 ) -> s.CurrentState | None:
     hour_now = now().hour
     if hour_now >= len(hours):
@@ -173,12 +196,13 @@ def _current_state(
     on = price_on
     if name in previous.index:
         on = price_on and bool(previous.at[name, "on"])
+    cheapest = mode == "cheapest_hours"
     if price_on and not on:
         reason: s.StateReason = "held_off"
     elif price_on:
-        reason = "within_limit"
+        reason = "cheapest_hours" if cheapest else "within_limit"
     else:
-        reason = "above_limit"
+        reason = "not_cheapest_hours" if cheapest else "above_limit"
     return s.CurrentState(
         on=on,
         price_on=price_on,
@@ -199,23 +223,23 @@ def build_schedule(
     prices = Prices(api_dict, settings=settings)
     appliances = []
     for name, appliance in settings.get("Appliances", {}).items():
-        setpoint = float(appliance["Setpoint"])
-        hours = appliance_hours(setpoint, totals) if totals else []
+        fields = mode_fields(appliance)
+        hours = mode_hours(fields, totals)
         cutoff = None
-        if totals:
-            threshold = prices.get_price_of_the_offset(totals, setpoint)
+        if totals and fields.mode == "price_limit":
+            threshold = prices.get_price_of_the_offset(totals, fields.setpoint)
             cutoff = round(threshold * 100, 4)
         current = None
         if day == "today" and hours:
-            tomorrow_hours = (
-                appliance_hours(setpoint, tomorrow_totals) if tomorrow_totals else []
-            )
-            current = _current_state(name, hours, tomorrow_hours, state)
+            tomorrow_hours = mode_hours(fields, tomorrow_totals)
+            current = _current_state(name, hours, tomorrow_hours, state, fields.mode)
         appliances.append(
             s.ApplianceSchedule(
                 name=name,
-                mode="price_limit",
-                setpoint=setpoint,
+                mode=fields.mode,
+                setpoint=fields.setpoint,
+                hours_per_day=fields.hours_per_day,
+                spread=fields.spread,
                 cutoff=cutoff,
                 hours=hours,
                 current=current,
@@ -223,6 +247,32 @@ def build_schedule(
         )
     return s.ScheduleResponse(
         day=day, date=day_date(day), published=bool(totals), appliances=appliances
+    )
+
+
+def build_preview(
+    api_dict: dict, settings: dict[str, Any], request: s.PreviewRequest
+) -> s.PreviewResponse:
+    """The day's schedule for draft appliance settings, from the same scheduler
+    the switches use. Reads only; nothing is saved."""
+    totals = day_totals(api_dict, settings, request.day)
+    hours = mode_hours(request, totals)
+    summary = schedule_summary([total * 100 for total in totals], hours)
+
+    def ore(value: float | None) -> float | None:
+        return None if value is None else round(value, 4)
+
+    return s.PreviewResponse(
+        day=request.day,
+        date=day_date(request.day),
+        published=bool(totals),
+        hours=hours,
+        summary=s.PreviewSummary(
+            hours_on=summary.hours_on,
+            average_on_price=ore(summary.average_on_price),
+            day_average_price=ore(summary.day_average_price),
+            longest_break=summary.longest_break,
+        ),
     )
 
 
@@ -253,8 +303,7 @@ def stored_token() -> str | None:
 def appliance_out(name: str, appliance: dict[str, Any]) -> s.ApplianceSettings:
     return s.ApplianceSettings(
         name=name,
-        mode="price_limit",
-        setpoint=float(appliance["Setpoint"]),
+        **mode_fields(appliance).model_dump(),
         power_kw=float(appliance["Power"]),
         priority=int(appliance["Priority"]),
     )
@@ -328,11 +377,16 @@ def update_settings(mutate: Callable[[dict[str, Any]], None]) -> dict[str, Any]:
 
 
 def _appliance_fields(appliance: s.ApplianceSettings) -> dict[str, Any]:
-    return {
+    fields: dict[str, Any] = {
         "Setpoint": appliance.setpoint,
         "Power": appliance.power_kw,
         "Priority": appliance.priority,
+        "Mode": appliance.mode,
+        "Spread": appliance.spread,
     }
+    if appliance.hours_per_day is not None:
+        fields["HoursPerDay"] = appliance.hours_per_day
+    return fields
 
 
 def add_appliance(appliance: s.ApplianceSettings) -> s.ApplianceSettings:
@@ -351,7 +405,8 @@ def add_appliance(appliance: s.ApplianceSettings) -> s.ApplianceSettings:
 def edit_appliance(name: str, appliance: s.ApplianceSettings) -> s.ApplianceSettings:
     """Update an appliance in place; a different body name renames it.
 
-    Keys this API does not know (for modes added later) are kept.
+    Keys this API does not know (for modes added later) are kept; a stored
+    HoursPerDay is dropped when the body has none.
     """
 
     def mutate(data: dict[str, Any]) -> None:
@@ -362,7 +417,8 @@ def edit_appliance(name: str, appliance: s.ApplianceSettings) -> s.ApplianceSett
             raise SettingsConflictError(
                 409, f"Appliance '{appliance.name}' already exists"
             )
-        merged = {**appliances[name], **_appliance_fields(appliance)}
+        kept = {k: v for k, v in appliances[name].items() if k != "HoursPerDay"}
+        merged = {**kept, **_appliance_fields(appliance)}
         data["Appliances"] = {
             (appliance.name if key == name else key): (merged if key == name else value)
             for key, value in appliances.items()

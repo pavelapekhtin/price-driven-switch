@@ -80,6 +80,20 @@ Each appliance can be configured with:
 **How Setpoints Work:**
 The system uses a binary tree traversal algorithm to evenly spread operating hours throughout the day. For example, if you set a setpoint of 0.5 (12 hours), instead of running during the 12 cheapest consecutive hours, the appliance will run during 12 hours that are distributed across the day. This prevents all appliances from clustering during the same cheap hours and helps balance your overall power consumption.
 
+**Modes:** each appliance runs in one of two modes (`Mode` in `settings.toml`; files without it keep working as `price_limit`):
+- `price_limit` (default): the Setpoint rule above.
+- `cheapest_hours`: on for `HoursPerDay` hours (1-24) of each calendar day, chosen over the day's total prices (energy plus grid rent); Setpoint is ignored. `Spread` (0-1, default 0.5) limits the longest break between on-hours, counting the break across midnight: 0 means simply the cheapest hours, 1 means evenly spread, as cheaply as that allows. Ties go to the earlier hour. Power limiting trims both modes by priority.
+
+```toml
+[Appliances."Water Heater"]
+Power = 2.0
+Priority = 1
+Setpoint = 0.5
+Mode = "cheapest_hours"
+HoursPerDay = 6
+Spread = 0.5
+```
+
 ### Grid Rent Settings
 
 Configure Norwegian grid rent rates:

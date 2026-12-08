@@ -1,6 +1,13 @@
 """Unit tests for st_functions module."""
 
-from price_driven_switch.frontend.st_functions import format_switch_states
+import pytest
+
+from price_driven_switch.backend.configuration import validate_settings
+from price_driven_switch.backend.switch_logic import load_appliances_df
+from price_driven_switch.frontend.st_functions import (
+    appliances_from_editor,
+    format_switch_states,
+)
 
 
 class TestFormatSwitchStates:
@@ -103,3 +110,27 @@ class TestFormatSwitchStates:
         assert "🔴 Appliance 1: OFF" in result
         assert "🔴 Appliance 2: OFF" in result
         assert "🟢 Appliance 3: ON" in result
+
+
+@pytest.mark.unit
+def test_appliances_from_editor_drop_blank_mode_cells() -> None:
+    """Mixed modes leave NaN cells in the editor frame; they must not be saved."""
+    settings = {
+        "Appliances": {
+            "Boiler": {"Setpoint": 0.5, "Power": 1.5, "Priority": 2},
+            "Tank": {
+                "Setpoint": 1.0,
+                "Power": 2.0,
+                "Priority": 1,
+                "Mode": "cheapest_hours",
+                "HoursPerDay": 3,
+                "Spread": 0.5,
+            },
+        },
+        "Settings": {"MaxPower": 0.0, "Timezone": "Europe/Oslo"},
+    }
+    frame = load_appliances_df(settings)
+    appliances = appliances_from_editor(frame)
+    assert appliances == settings["Appliances"]
+    assert isinstance(appliances["Tank"]["HoursPerDay"], int)
+    validate_settings(settings | {"Appliances": appliances})

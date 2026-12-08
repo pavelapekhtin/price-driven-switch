@@ -13,6 +13,7 @@ from price_driven_switch.backend.logging_utils import (
 from price_driven_switch.backend.price_file import PriceFile
 from price_driven_switch.backend.prices import Prices
 from price_driven_switch.backend.switch_logic import (
+    is_cheapest_hours,
     limit_power,
     set_price_only_based_states,
 )
@@ -22,15 +23,22 @@ class PowerReader(Protocol):
     power_reading: int
 
 
-async def offset_now() -> float:
-    return Prices(await PriceFile().load_prices()).offset_now
-
-
 async def price_only_switch_states(
     settings: dict[str, Any], state: AppState
 ) -> pd.DataFrame:
-    current_offset = await offset_now()
-    result = set_price_only_based_states(settings=settings, offset_now=current_offset)
+    """Each appliance's state from its mode alone, before power limiting.
+
+    Today's total prices are loaded only when a cheapest_hours appliance needs
+    them; price_limit appliances use the current offset as before.
+    """
+    price_dict = await PriceFile().load_prices()
+    current_offset = Prices(price_dict).offset_now
+    today_prices = None
+    if any(is_cheapest_hours(a) for a in settings["Appliances"].values()):
+        today_prices = Prices(price_dict, settings=settings).today_prices
+    result = set_price_only_based_states(
+        settings=settings, offset_now=current_offset, today_prices=today_prices
+    )
     # Store offset for logging context
     state.last_price_offset = current_offset
     return result
