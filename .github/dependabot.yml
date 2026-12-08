@@ -39,3 +39,28 @@ updates:
     groups:
       github-actions:
         patterns: ["*"]
+
+  # Base images (PDS-065). python stays on 3.11 (.python-version): the 3.x
+  # major/minor bumps are a deliberate card, so only patch updates are proposed.
+  - package-ecosystem: "docker"
+    directory: "/price_driven_switch"
+    target-branch: "staging"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 1
+    commit-message:
+      prefix: "build(docker)"
+    ignore:
+      - dependency-name: "python"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+
+  - package-ecosystem: "docker"
+    directory: "/nginx"
+    target-branch: "staging"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 1
+    commit-message:
+      prefix: "build(docker)"
