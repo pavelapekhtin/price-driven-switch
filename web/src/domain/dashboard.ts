@@ -55,7 +55,8 @@ const PUBLISH_MINUTE = 13 * 60 + 30;
  * last fetch, and after ~13:30 every five minutes until tomorrow is published.
  */
 export function pricesDue(last: Date, now: Date, tomorrowPublished: boolean): boolean {
-  const hourKey = (d: Date) => `${d.toDateString()} ${d.getHours()}`;
+  // The offset tells apart the two 02:00 hours of a fall-back day.
+  const hourKey = (d: Date) => `${d.toDateString()} ${d.getHours()} ${d.getTimezoneOffset()}`;
   if (hourKey(last) !== hourKey(now)) return true;
   if (tomorrowPublished) return false;
   const minute = now.getHours() * 60 + now.getMinutes();
