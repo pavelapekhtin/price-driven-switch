@@ -63,7 +63,9 @@ def test_prices_accepts_settings_and_exposes_spot_and_energy() -> None:
 
 def test_energy_prices_follow_norgespris() -> None:
     prices = Prices(API_DICT, settings=settings(UseNorgespris=True, NorgesprisRate=40))
-    assert prices.energy_prices("tomorrow") == [0.4] * 24
+    # Pinned off DST eves: Norgespris has one price per real hour of the day.
+    with freeze_time("2026-12-07 10:00"):
+        assert prices.energy_prices("tomorrow") == [0.4] * 24
     # Spot stays what Tibber published, whatever the source.
     assert prices.spot_prices("tomorrow") == []
 
