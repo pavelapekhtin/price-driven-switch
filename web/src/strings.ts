@@ -337,6 +337,7 @@ export const strings = {
       grid: "Grid rent",
       gridExcluded: "Grid rent is not included in the price (see Settings).",
       notIncluded: "Not included: fixed monthly fees and capacity charges.",
+      stale: "Stale",
     },
     power: {
       label: "Power budget",
@@ -381,8 +382,9 @@ export const strings = {
     },
     stale: {
       title: "Cannot reach Tibber",
-      message: (time: string) => `Showing prices fetched at ${time}.`,
-      unknown: "Showing the last known prices.",
+      message: (time: string) =>
+        `Showing prices fetched at ${time}. Appliances keep following the last known prices.`,
+      unknown: "Showing the last known prices. Appliances keep following them.",
       retry: "Retry",
     },
     error: {
@@ -390,5 +392,19 @@ export const strings = {
       retry: "Retry",
     },
     loading: "Loading prices",
+  },
+  // First-run connect screen (web/src/pages/Connect.svelte).
+  connect: {
+    title: "Connect to Tibber",
+    intro:
+      "Price Driven Switch needs a Tibber API token to fetch prices and the live power reading.",
+    where: "Create one in the Tibber developer portal under Access token.",
+    tokenLabel: "Tibber token",
+    tokenHint: "The token is stored on the server and never shown again.",
+    save: "Check and save",
+    saving: "Checking with Tibber…",
+    required: "Paste a token first.",
+    rejected: "Tibber rejected this token. Check that it is copied in full; nothing was saved.",
+    failed: "Could not reach the service to save the token.",
   },
 } as const;
