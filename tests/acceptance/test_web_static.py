@@ -121,3 +121,8 @@ def test_without_a_build_nothing_is_served(
         "Price-Driven Switch API"
     )
     assert client.get("/settings", headers=HTML).status_code == 404
+
+
+def test_root_varies_on_accept_for_json_and_html(client: TestClient) -> None:
+    assert "accept" in client.get("/").headers["vary"].lower()
+    assert "accept" in client.get("/", headers=HTML).headers["vary"].lower()
