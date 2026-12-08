@@ -1700,7 +1700,7 @@
     },
     "/api/ui/overrides/{name}/{day}": {
       "delete": {
-        "description": "Clear all of the appliance's forced hours for the day.",
+        "description": "Clear the appliance's forced hours for the day.\n\nToday's current and past hours are kept, as they cannot be changed.",
         "operationId": "clear_overrides_api_ui_overrides__name___day__delete",
         "parameters": [
           {

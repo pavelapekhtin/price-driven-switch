@@ -133,10 +133,26 @@ class OverrideStore:
             self._write(data, today)
         return self.for_day(appliance, day, today)
 
-    def clear_day(self, appliance: str, day: date, today: date | None = None) -> None:
+    def clear_day(
+        self,
+        appliance: str,
+        day: date,
+        today: date | None = None,
+        keep_through: int | None = None,
+    ) -> None:
+        """Clear a day's overrides; positions up to `keep_through` are kept."""
         with _write_lock:
             data = self.load(today)
-            data.get(appliance, {}).pop(day.isoformat(), None)
+            days = data.get(appliance, {})
+            key = day.isoformat()
+            if keep_through is None:
+                days.pop(key, None)
+            elif key in days:
+                days[key] = {
+                    hour: value
+                    for hour, value in days[key].items()
+                    if hour <= keep_through
+                }
             self._write(data, today)
 
     def _write(self, data: Overrides, today: date | None) -> None:
