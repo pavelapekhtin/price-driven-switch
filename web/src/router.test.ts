@@ -1,0 +1,43 @@
+import { describe, expect, it } from "vitest";
+import { href, parseHash } from "./router";
+
+describe("parseHash", () => {
+  it("treats an empty hash as the dashboard", () => {
+    expect(parseHash("")).toEqual({ name: "dashboard" });
+    expect(parseHash("#")).toEqual({ name: "dashboard" });
+    expect(parseHash("#/")).toEqual({ name: "dashboard" });
+  });
+
+  it("parses the top-level pages", () => {
+    expect(parseHash("#/settings")).toEqual({ name: "settings" });
+    expect(parseHash("#/status")).toEqual({ name: "status" });
+  });
+
+  it("ignores a trailing slash", () => {
+    expect(parseHash("#/status/")).toEqual({ name: "status" });
+  });
+
+  it("parses an appliance page and decodes its name", () => {
+    expect(parseHash("#/appliance/Water%20heater")).toEqual({
+      name: "appliance",
+      params: { name: "Water heater" },
+    });
+  });
+
+  it("reports unknown paths as not found", () => {
+    expect(parseHash("#/nope")).toEqual({ name: "not-found", path: "/nope" });
+  });
+});
+
+describe("href", () => {
+  it("builds hash links that round-trip through parseHash", () => {
+    expect(href({ name: "dashboard" })).toBe("#/");
+    expect(href({ name: "status" })).toBe("#/status");
+    const link = href({ name: "appliance", params: { name: "Water heater" } });
+    expect(link).toBe("#/appliance/Water%20heater");
+    expect(parseHash(link)).toEqual({
+      name: "appliance",
+      params: { name: "Water heater" },
+    });
+  });
+});

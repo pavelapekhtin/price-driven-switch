@@ -1,0 +1,79 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
+import { tick } from "svelte";
+import App from "./App.svelte";
+import { strings } from "./strings";
+
+describe("App shell", () => {
+  afterEach(() => {
+    cleanup();
+    window.location.hash = "";
+    localStorage.clear();
+    delete document.documentElement.dataset.theme;
+  });
+
+  it("shows the navigation and the dashboard by default", () => {
+    render(App);
+    const nav = screen.getByRole("navigation");
+    expect(nav).toBeTruthy();
+    for (const label of [
+      strings.nav.dashboard,
+      strings.nav.settings,
+      strings.nav.status,
+    ]) {
+      expect(screen.getByRole("link", { name: label })).toBeTruthy();
+    }
+    expect(
+      screen.getByRole("heading", { level: 1, name: strings.pages.dashboard }),
+    ).toBeTruthy();
+  });
+
+  it("marks the current page link", () => {
+    render(App);
+    const link = screen.getByRole("link", { name: strings.nav.dashboard });
+    expect(link.getAttribute("aria-current")).toBe("page");
+  });
+
+  it("switches page when the hash changes", async () => {
+    render(App);
+    window.location.hash = "#/status";
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+    await tick();
+    expect(
+      screen.getByRole("heading", { level: 1, name: strings.pages.status }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: strings.nav.status }).getAttribute(
+        "aria-current",
+      ),
+    ).toBe("page");
+  });
+
+  it("offers a back link to the dashboard on sub-pages", async () => {
+    window.location.hash = "#/settings";
+    render(App);
+    const back = screen.getByRole("link", { name: strings.nav.back });
+    expect(back.getAttribute("href")).toBe("#/");
+  });
+
+  it("shows a not-found page for unknown routes", () => {
+    window.location.hash = "#/nope";
+    render(App);
+    expect(
+      screen.getByRole("heading", { level: 1, name: strings.pages.notFound }),
+    ).toBeTruthy();
+  });
+
+  it("toggles and persists the theme", async () => {
+    render(App);
+    const button = screen.getByRole("button", { name: /theme/i });
+    await fireEvent.click(button);
+    expect(document.documentElement.dataset.theme).toBe("light");
+    expect(localStorage.getItem("pds-theme")).toBe("light");
+    await fireEvent.click(button);
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    await fireEvent.click(button);
+    expect(document.documentElement.dataset.theme).toBeUndefined();
+    expect(localStorage.getItem("pds-theme")).toBeNull();
+  });
+});
