@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { tick } from "svelte";
 import App from "./App.svelte";
@@ -47,6 +47,16 @@ describe("App shell", () => {
         "aria-current",
       ),
     ).toBe("page");
+  });
+
+  it("renders the status page on #/status", () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+    window.location.hash = "#/status";
+    render(App);
+    expect(
+      screen.getByRole("region", { name: strings.status.connections.title }),
+    ).toBeTruthy();
+    vi.unstubAllGlobals();
   });
 
   it("offers a back link to the dashboard on sub-pages", async () => {
