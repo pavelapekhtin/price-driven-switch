@@ -101,6 +101,37 @@ jobs:
             python -c "from price_driven_switch.api.main import app; from price_driven_switch.api.web_app import index_file; assert index_file(app) is not None"
           '
 
+      - name: Container starts uvicorn :8080 and streamlit :8501
+        # --network none: the Tibber realtime subscription cannot reach the live
+        # API (no token, no network); both supervisord processes must still serve.
+        run: |
+          docker run -d --name pds-smoke --network none price-driven-switch:ci
+          trap 'docker logs pds-smoke 2>&1 | tail -n 80; docker rm -f pds-smoke >/dev/null' EXIT
+          up=0
+          for _ in $(seq 1 45); do
+            if docker exec pds-smoke python -c "import urllib.request as u; u.urlopen('http://127.0.0.1:8080/openapi.json', timeout=3); u.urlopen('http://127.0.0.1:8501/_stcore/health', timeout=3)" 2>/dev/null; then
+              up=1; break
+            fi
+            sleep 2
+          done
+          test "$up" = 1 || { echo "::error::uvicorn :8080 or streamlit :8501 did not come up"; exit 1; }
+          docker exec pds-smoke python -c "
+          import json, urllib.request as u
+          def get(path, accept):
+              r = u.urlopen(u.Request('http://127.0.0.1:8080' + path, headers={'Accept': accept}), timeout=5)
+              return r.headers.get('content-type', ''), r.read()
+          kind, body = get('/', 'application/json')
+          assert kind.startswith('application/json'), kind
+          assert json.loads(body)['message'] == 'Price-Driven Switch API', body
+          kind, body = get('/', 'text/html')
+          assert kind.startswith('text/html') and b'<div id=' in body, (kind, body[:200])
+          kind, body = get('/settings-deep-link', 'text/html')
+          assert kind.startswith('text/html'), kind
+          health = u.urlopen('http://127.0.0.1:8501/_stcore/health', timeout=5).read()
+          assert health.strip() == b'ok', health
+          print('uvicorn :8080 serves JSON and the web UI; streamlit :8501 health ok')
+          "
+
       - name: Report image size
         run: |
           size=$(docker image inspect price-driven-switch:ci --format '{{.Size}}')
