@@ -43,6 +43,7 @@ function appliance(
     night_max_hours: null,
     cutoff: 100,
     hours: Array(24).fill(true),
+    forced: Array(24).fill(null),
     warnings: [],
     current,
   };

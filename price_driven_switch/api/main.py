@@ -10,6 +10,7 @@ from price_driven_switch.api.routers import (
     meta,
     switches,
     ui_logs,
+    ui_overrides,
     ui_prices,
     ui_schedule,
     ui_settings,
@@ -44,7 +45,14 @@ def create_app() -> FastAPI:
     app.include_router(meta.router)
     app.include_router(switches.router)
     app.include_router(appliances.router)
-    for ui_router in (ui_prices, ui_schedule, ui_settings, ui_status, ui_logs):
+    for ui_router in (
+        ui_prices,
+        ui_schedule,
+        ui_settings,
+        ui_status,
+        ui_logs,
+        ui_overrides,
+    ):
         app.include_router(ui_router.router, prefix=UI_PREFIX, tags=["ui"])
     return app
 

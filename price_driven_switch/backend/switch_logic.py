@@ -16,6 +16,7 @@ from price_driven_switch.backend.logging_utils import (
     log_switch_decision_summary,
     structured_logger,
 )
+from price_driven_switch.backend.overrides import DayOverrides
 from price_driven_switch.backend.prices import Prices
 from price_driven_switch.backend.scheduler import (
     ScheduleWarning,
@@ -130,6 +131,7 @@ def set_price_only_based_states(
     today_prices: list[float] | None = None,
     hour_now: int | None = None,
     today: date | None = None,
+    overrides: dict[str, DayOverrides] | None = None,
 ) -> pd.DataFrame:
     """On/off per appliance before power limiting.
 
@@ -141,15 +143,42 @@ def set_price_only_based_states(
     Day/night window limits (either mode) are applied over today's prices, the
     windows taken from the grid-rent tariff for `today` (default: the current
     date); a price_limit appliance without prices keeps the setpoint rule.
+    Manual `overrides` for today (appliance -> price-list position -> on/off,
+    PDS-052) then replace the automatic value of the current hour; power
+    limiting runs after this and may still hold a forced-on appliance off.
     """
     output = get_price_based_states(load_appliances_df(settings), offset_now)
     appliances = settings["Appliances"]
     scheduled = [name for name, a in appliances.items() if needs_day_prices(a)]
-    if not scheduled:
+    forced = {name: f for name, f in (overrides or {}).items() if name in appliances}
+    if not scheduled and not any(forced.values()):
         return output
-    prices = today_prices or []
     tz = settings_timezone(settings)
     hour = current_hour_index(tz) if hour_now is None else hour_now
+    _apply_day_schedules(output, settings, scheduled, today_prices, hour, today)
+    for name, day_forced in forced.items():
+        if hour in day_forced:
+            on = day_forced[hour] == "on"
+            output.at[name, "on"] = on
+            structured_logger.logger.log_manual_override(name, hour, on)
+    output["on"] = [bool(state) for state in output["on"].tolist()]
+    return output
+
+
+def _apply_day_schedules(
+    output: pd.DataFrame,
+    settings: dict[str, Any],
+    scheduled: list[str],
+    today_prices: list[float] | None,
+    hour: int,
+    today: date | None,
+) -> None:
+    """Set the current hour's state of appliances that need the day's prices."""
+    if not scheduled:
+        return
+    appliances = settings["Appliances"]
+    prices = today_prices or []
+    tz = settings_timezone(settings)
     the_date = datetime.now().date() if today is None else today
     grid_config = settings.get("Settings", {}).get("GridRent", {}) or {}
     night = night_window_hours(the_date, grid_config, hours=len(prices), tz=tz)
@@ -178,7 +207,6 @@ def set_price_only_based_states(
                 on,
             )
     output["on"] = [bool(state) for state in states]
-    return output
 
 
 def check_frames(df1: pd.DataFrame, df2: pd.DataFrame, ignore_column: str) -> bool:

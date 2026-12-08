@@ -199,6 +199,8 @@ export const strings = {
       held_off: "Price says on, power limiting keeps it off",
       window_minimum: "On to reach the window's minimum hours",
       window_maximum: "Off, the window's maximum hours are used",
+      forced_on: "Forced on for this hour",
+      forced_off: "Forced off for this hour",
     },
     logs: {
       title: "Logs",
@@ -298,6 +300,23 @@ export const strings = {
       notPublished: "Tomorrow's prices are not published yet",
       notPublishedBody: "They usually arrive around 13:30. Until then the appliance follows today's schedule.",
       error: "Could not load the preview",
+    },
+    // Manual hour overrides (PDS-052).
+    manual: {
+      hint: "Tap to force on or off.",
+      label: "Manual hour",
+      heading: (hour: string) => `${hour} on the shown day`,
+      auto: "Auto",
+      forceOn: "Force on",
+      forceOff: "Force off",
+      past: "This hour has started or passed; it cannot be changed.",
+      powerNote: "The power limit can still hold a forced-on hour off.",
+      listHeading: "Manual hours",
+      item: (hour: string, state: string) => `${hour} · ${state}`,
+      clear: "Clear",
+      clearHour: (hour: string) => `Clear ${hour}`,
+      clearAll: "Clear all",
+      failed: (detail: string) => `Not changed: ${detail}`,
     },
     windowLabel: (window: string, ore: number) => `${window} · ${ore} øre`,
     power: {

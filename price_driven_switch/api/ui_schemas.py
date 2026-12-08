@@ -17,6 +17,7 @@ ApplianceMode = Literal["price_limit", "cheapest_hours"]
 # outside the appliance's price limit. cheapest_hours mode: cheapest_hours /
 # not_cheapest_hours, the hour is / is not among the hours the scheduler chose.
 # held_off (either mode): the schedule says on but power limiting keeps it off.
+# forced_on / forced_off (either mode): a manual hour override decides (PDS-052).
 # window_minimum / window_maximum (price_limit mode): the price rule alone says
 # off / on, but the appliance's day or night window minimum / maximum overrides.
 StateReason = Literal[
@@ -27,7 +28,11 @@ StateReason = Literal[
     "held_off",
     "window_minimum",
     "window_maximum",
+    "forced_on",
+    "forced_off",
 ]
+# A manual hour override (PDS-052): the hour is forced on or off.
+ForcedState = Literal["on", "off"]
 # Window limits that cannot all be met (backend/scheduler.py): minimums above
 # hours_per_day (minimums win), caps below it (caps win), or a minimum larger
 # than its window (the window is filled).
@@ -163,7 +168,12 @@ class ApplianceSchedule(BaseModel):
         description="Price at the appliance's limit for the day, øre/kWh; "
         "None in cheapest_hours mode"
     )
-    hours: list[bool] = Field(description="Scheduled on/off per hour")
+    hours: list[bool] = Field(
+        description="Scheduled on/off per hour, manual overrides applied"
+    )
+    forced: list[ForcedState | None] = Field(
+        description="Manual override per hour; None where the mode decides"
+    )
     warnings: list[ScheduleWarning] = Field(
         description="Window limits that could not all be met on this day"
     )
@@ -177,11 +187,25 @@ class ScheduleResponse(BaseModel):
     appliances: list[ApplianceSchedule]
 
 
+class HourOverride(BaseModel):
+    hour: int = Field(
+        ge=0,
+        le=24,
+        description="Position in the day's hourly price list (the clock hour "
+        "except on DST days, which have 23 or 25 positions)",
+    )
+    state: ForcedState
+
+
 class PreviewRequest(ModeFields):
     """Draft appliance settings to preview; nothing is saved."""
 
     setpoint: float = Field(default=0.5, ge=0, le=1)
     day: Day = "today"
+    overrides: list[HourOverride] = Field(
+        default_factory=list,
+        description="Draft manual overrides for the day, applied over the mode",
+    )
 
 
 class PreviewSummary(BaseModel):
@@ -204,6 +228,30 @@ class PreviewResponse(BaseModel):
     cutoff: float | None = Field(
         description="Price at the draft setpoint for the day, øre/kWh; None in "
         "cheapest_hours mode or without prices"
+    )
+    forced: list[ForcedState | None] = Field(
+        description="Draft manual override per hour; None where the mode decides"
+    )
+
+
+# Manual hour overrides -------------------------------------------------------
+
+
+class DayOverrides(BaseModel):
+    day: Day
+    date: dt.date
+    hours: list[HourOverride] = Field(description="Forced hours, in order")
+
+
+class ApplianceOverrides(BaseModel):
+    name: str
+    today: DayOverrides
+    tomorrow: DayOverrides
+
+
+class OverrideRequest(BaseModel):
+    state: Literal["on", "off", "auto"] = Field(
+        description="Force the hour on or off, or auto to clear the override"
     )
 
 

@@ -18,7 +18,11 @@ export const NO_CAP = 12;
 /** Hours per day a switch to cheapest hours starts with. */
 export const DEFAULT_HOURS = 6;
 
-export function previewRequest(a: Appliance, day: Day): Schemas["PreviewRequest"] {
+export function previewRequest(
+  a: Appliance,
+  day: Day,
+  overrides: Schemas["HourOverride"][] = [],
+): Schemas["PreviewRequest"] {
   return {
     mode: a.mode,
     setpoint: a.setpoint,
@@ -29,6 +33,7 @@ export function previewRequest(a: Appliance, day: Day): Schemas["PreviewRequest"
     night_min_hours: a.night_min_hours,
     night_max_hours: a.night_max_hours,
     day,
+    overrides,
   };
 }
 

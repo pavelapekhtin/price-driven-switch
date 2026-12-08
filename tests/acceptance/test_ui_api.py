@@ -818,6 +818,9 @@ def test_openapi_lists_ui_paths(client: TestClient) -> None:
         "/api/ui/settings/tibber-token/check": ["post"],
         "/api/ui/status": ["get"],
         "/api/ui/logs": ["get"],
+        "/api/ui/overrides/{name}": ["get"],
+        "/api/ui/overrides/{name}/{day}": ["delete"],
+        "/api/ui/overrides/{name}/{day}/{hour}": ["put"],
     }
 
 
@@ -1010,6 +1013,7 @@ def test_preview_cheapest_hours_does_not_save(
         },
         "warnings": [],
         "cutoff": None,
+        "forced": [None] * 24,
     }
     assert saved_settings(settings_dir) == before
 
@@ -1199,3 +1203,165 @@ def test_preview_window_limits_and_warnings(client: TestClient) -> None:
     assert [h for h, on in enumerate(body["hours"]) if on] == [0, 1, 8, 9]
     assert body["warnings"] == ["minimums_exceed_total"]
     assert body["summary"]["hours_on"] == 4
+
+
+# Manual hour overrides (PDS-052) -----------------------------------------------
+# NOW is 14:10, so hour 14 is the current hour and 15 the first that can change.
+
+FORCED_NOW = (
+    '{"Boiler": {"2026-12-07": {"14": "on"}}, '
+    '"Floor": {"2026-12-07": {"14": "off"}}}'
+)
+
+
+def overrides_file(settings_dir: Path) -> Path:
+    return settings_dir / "price_driven_switch" / "config" / "overrides.json"
+
+
+def put_override(client: TestClient, name: str, day: str, hour: int, state: str) -> Any:
+    return client.put(f"/api/ui/overrides/{name}/{day}/{hour}", json={"state": state})
+
+
+def test_overrides_start_empty(client: TestClient) -> None:
+    assert get_json(client, "/api/ui/overrides/Boiler") == {
+        "name": "Boiler",
+        "today": {"day": "today", "date": "2026-12-07", "hours": []},
+        "tomorrow": {"day": "tomorrow", "date": "2026-12-08", "hours": []},
+    }
+
+
+def test_override_set_read_and_clear(client: TestClient, settings_dir: Path) -> None:
+    response = put_override(client, "Boiler", "today", 16, "on")
+    assert response.status_code == 200, response.text
+    assert response.json()["today"]["hours"] == [{"hour": 16, "state": "on"}]
+    # Tomorrow is allowed before its prices are published.
+    put_override(client, "Boiler", "tomorrow", 3, "off")
+    put_override(client, "Boiler", "today", 18, "off")
+
+    body = get_json(client, "/api/ui/overrides/Boiler")
+    assert body["today"]["hours"] == [
+        {"hour": 16, "state": "on"},
+        {"hour": 18, "state": "off"},
+    ]
+    assert body["tomorrow"]["hours"] == [{"hour": 3, "state": "off"}]
+    assert overrides_file(settings_dir).exists()
+    # Overrides never go into settings.toml.
+    assert "Overrides" not in saved_settings(settings_dir)
+
+    body = put_override(client, "Boiler", "today", 16, "auto").json()
+    assert body["today"]["hours"] == [{"hour": 18, "state": "off"}]
+
+    response = client.delete("/api/ui/overrides/Boiler/today")
+    assert response.status_code == 200, response.text
+    assert response.json()["today"]["hours"] == []
+    assert response.json()["tomorrow"]["hours"] == [{"hour": 3, "state": "off"}]
+
+
+@pytest.mark.parametrize("hour", [0, 13, 14])
+def test_override_of_current_or_past_hour_is_422(client: TestClient, hour: int) -> None:
+    response = put_override(client, "Boiler", "today", hour, "on")
+    assert response.status_code == 422
+    assert get_json(client, "/api/ui/overrides/Boiler")["today"]["hours"] == []
+
+
+@pytest.mark.parametrize(
+    ("url", "body"),
+    [
+        ("/api/ui/overrides/Boiler/today/24", {"state": "on"}),
+        ("/api/ui/overrides/Boiler/today/-1", {"state": "on"}),
+        ("/api/ui/overrides/Boiler/yesterday/16", {"state": "on"}),
+        ("/api/ui/overrides/Boiler/today/16", {"state": "maybe"}),
+    ],
+)
+def test_override_validates(client: TestClient, url: str, body: dict) -> None:
+    assert client.put(url, json=body).status_code == 422
+
+
+def test_override_unknown_appliance_is_404(client: TestClient) -> None:
+    assert client.get("/api/ui/overrides/Sauna").status_code == 404
+    assert put_override(client, "Sauna", "today", 16, "on").status_code == 404
+    assert client.delete("/api/ui/overrides/Sauna/today").status_code == 404
+
+
+def test_schedule_shows_forced_hours(client: TestClient) -> None:
+    # Boiler is off 8-19 by price; force 16 on and 21 off.
+    put_override(client, "Boiler", "today", 16, "on")
+    put_override(client, "Boiler", "today", 21, "off")
+    boiler = get_json(client, "/api/ui/schedule")["appliances"][0]
+    expected = [(h < 8 or h >= 20 or h == 16) and h != 21 for h in range(24)]
+    assert boiler["hours"] == expected
+    forced: list[str | None] = [None] * 24
+    forced[16], forced[21] = "on", "off"
+    assert boiler["forced"] == forced
+    # The next change is the forced-on hour.
+    assert boiler["current"]["next_change"] == "2026-12-07T16:00:00"
+    # Overrides do not change the mode settings.
+    assert boiler["setpoint"] == 0.5
+
+
+def test_schedule_current_hour_forced_and_held_off(
+    client: TestClient, settings_dir: Path
+) -> None:
+    # The current hour cannot be set through the API; an override made
+    # earlier in the day is on file.
+    overrides_file(settings_dir).write_text(FORCED_NOW)
+    boiler, floor = get_json(client, "/api/ui/schedule")["appliances"]
+    assert boiler["current"]["price_on"] is True
+    assert boiler["current"]["reason"] == "forced_on"
+    assert floor["current"]["on"] is False
+    assert floor["current"]["reason"] == "forced_off"
+
+    state = client.app.state.pds  # type: ignore[attr-defined]
+    state.previous_switch_states = pd.DataFrame(
+        {"Setpoint": [0.5, 1.0], "Power": [1.5, 0.8], "Priority": [2, 1]}
+        | {"on": [False, False]},
+        index=pd.Index(["Boiler", "Floor"], name="Appliance"),
+    )
+    boiler = get_json(client, "/api/ui/schedule")["appliances"][0]
+    assert boiler["current"]["reason"] == "held_off"
+
+
+def test_api_follows_overrides_and_power_limiting_wins(
+    client: TestClient, settings_dir: Path, fake_tibber: FakeTibber
+) -> None:
+    overrides_file(settings_dir).write_text(FORCED_NOW)
+    fake_tibber.set(0)  # no power limiting
+    with patch.object(Prices, "offset_now", new_callable=PropertyMock) as offset:
+        offset.return_value = 0.9
+        with freeze_time("2026-12-07 14:10"):
+            forced = client.get("/api/")
+            single = client.get("/appliance/Boiler")
+        with freeze_time("2026-12-07 15:10"):
+            later = client.get("/api/")
+    # Same shape as before: appliance name -> 0/1.
+    assert forced.json() == {"Boiler": 1, "Floor": 0}
+    assert single.json() == 1
+    assert later.json() == {"Boiler": 0, "Floor": 1}
+
+    fake_tibber.set(9100)  # over the 1 kW budget
+    with patch.object(Prices, "offset_now", new_callable=PropertyMock) as offset:
+        offset.return_value = 0.9
+        with freeze_time("2026-12-07 14:20"):
+            limited = client.get("/api/")
+    assert limited.json() == {"Boiler": 0, "Floor": 0}
+    event = get_json(client, "/api/ui/status")["power"]["last_limiting_event"]
+    assert event["held_off"] == ["Boiler"]
+
+
+def test_preview_with_draft_overrides(client: TestClient) -> None:
+    body = client.post(
+        "/api/ui/schedule/preview",
+        json={
+            "mode": "cheapest_hours",
+            "hours_per_day": 3,
+            "spread": 0.0,
+            "overrides": [{"hour": 1, "state": "off"}, {"hour": 10, "state": "on"}],
+        },
+    ).json()
+    # The scheduler still picks 0-2 (HoursPerDay unchanged); overrides replace.
+    assert [h for h, on in enumerate(body["hours"]) if on] == [0, 2, 10]
+    assert body["forced"][1] == "off"
+    assert body["forced"][10] == "on"
+    assert body["forced"].count(None) == 22
+    # The summary counts the hours as shown.
+    assert body["summary"]["hours_on"] == 3

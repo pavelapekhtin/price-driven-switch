@@ -159,6 +159,16 @@ describe("applianceState", () => {
     ).toEqual({ state: "held", reason: s.reasons.held_off });
   });
 
+  it("says when a manual override decides", () => {
+    expect(applianceState({ ...base, reason: "forced_on" })).toEqual({
+      state: "on",
+      reason: s.reasons.forced_on,
+    });
+    expect(
+      applianceState({ ...base, on: false, price_on: false, reason: "forced_off" }),
+    ).toEqual({ state: "off", reason: s.reasons.forced_off });
+  });
+
   it("has no state without a current decision", () => {
     expect(applianceState(null)).toBeNull();
   });

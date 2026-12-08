@@ -132,6 +132,7 @@ settings.toml
 todo.md
 tester.ipynb
 prices.json
+overrides.json
 
 # ruff
 .ruff_cache/

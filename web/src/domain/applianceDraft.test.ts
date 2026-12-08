@@ -38,7 +38,13 @@ describe("previewRequest", () => {
       night_min_hours: 0,
       night_max_hours: null,
       day: "tomorrow",
+      overrides: [],
     });
+  });
+
+  it("sends the day's manual overrides", () => {
+    const overrides = [{ hour: 5, state: "on" as const }];
+    expect(previewRequest(boiler, "today", overrides).overrides).toEqual(overrides);
   });
 });
 

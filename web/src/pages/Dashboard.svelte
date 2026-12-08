@@ -70,6 +70,7 @@
     (shownSchedule?.published ? shownSchedule.appliances : []).map((a) => ({
       name: a.name,
       hours: a.hours,
+      forced: a.forced,
       limit: limitText(a),
       href: href({ name: "appliance", params: { name: a.name } }),
     })),
