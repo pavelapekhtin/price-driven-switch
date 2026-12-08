@@ -30,7 +30,12 @@ PRICE_NO_TAX_QUERY = """
 """
 
 load_dotenv("price_driven_switch/config/.env", verbose=True)
-TIBBER_TOKEN = str(os.environ.get("TIBBER_TOKEN"))
+
+
+def current_token() -> str:
+    """The token as stored now; a replaced token (PUT tibber-token) shows here."""
+    return str(os.environ.get("TIBBER_TOKEN"))
+
 
 logger.add(
     "./logs/tibber_connection.log",
@@ -41,8 +46,13 @@ logger.add(
 
 
 class TibberConnection:
-    def __init__(self, api_token: str = TIBBER_TOKEN) -> None:
-        self.api_token = api_token
+    def __init__(self, api_token: str | None = None) -> None:
+        # None follows the stored token, read on every call.
+        self._api_token = api_token
+
+    @property
+    def api_token(self) -> str:
+        return current_token() if self._api_token is None else self._api_token
 
     async def get_prices(self) -> dict:
         response = await self.connection.execute_async(
@@ -72,8 +82,8 @@ class TibberConnection:
 
 
 class TibberRealtimeConnection:
-    def __init__(self, api_token: str = TIBBER_TOKEN) -> None:
-        self.api_token = api_token
+    def __init__(self, api_token: str | None = None) -> None:
+        self.api_token = current_token() if api_token is None else api_token
         self.power_reading: int = 0
         self.subscription_status: bool = False
         self.last_reading_at: datetime | None = None

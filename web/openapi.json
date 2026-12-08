@@ -1119,7 +1119,7 @@
       "TokenReplaceResult": {
         "properties": {
           "restart_required": {
-            "description": "The running service keeps the old token until restarted",
+            "description": "Whether the service must restart to use the new token; always false now that the token is applied live",
             "title": "Restart Required",
             "type": "boolean"
           },
@@ -1781,7 +1781,7 @@
     },
     "/api/ui/settings/tibber-token": {
       "put": {
-        "description": "Store a new token after Tibber accepts it; rejected tokens are not saved.",
+        "description": "Store a new token after Tibber accepts it; rejected tokens are not saved.\n\nPrice fetches read the stored token per call; the realtime subscription is\nrestarted with it, so no service restart is needed.",
         "operationId": "replace_token_api_ui_settings_tibber_token_put",
         "requestBody": {
           "content": {

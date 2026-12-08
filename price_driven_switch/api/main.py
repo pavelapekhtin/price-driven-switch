@@ -1,4 +1,3 @@
-import asyncio
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
@@ -17,7 +16,6 @@ from price_driven_switch.api.routers import (
     ui_status,
 )
 from price_driven_switch.api.state import AppState
-from price_driven_switch.backend.tibber_connection import TibberRealtimeConnection
 
 # Endpoints for the new frontend; the on/off endpoints stay unprefixed.
 UI_PREFIX = "/api/ui"
@@ -27,15 +25,17 @@ UI_PREFIX = "/api/ui"
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     # Startup
     logger.info("Starting Tibber realtime connection initialization...")
-    tibber = TibberRealtimeConnection()
-    task = asyncio.create_task(tibber.subscribe_to_realtime_data())
-    app.state.pds = AppState(tibber=tibber, task=task)
+    state = AppState()
+    state.start_realtime()
+    app.state.pds = state
     logger.info("Tibber realtime subscription task created successfully")
 
     yield
 
     # Shutdown
-    await tibber.close()  # Gracefully close the Tibber connection
+    # Gracefully close the current connection (a token replace swaps it).
+    if state.tibber is not None:
+        await state.tibber.close()
 
 
 def create_app() -> FastAPI:

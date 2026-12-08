@@ -234,7 +234,10 @@ class TokenReplaceResult(BaseModel):
     token_configured: bool
     valid: bool
     restart_required: bool = Field(
-        description="The running service keeps the old token until restarted"
+        description=(
+            "Whether the service must restart to use the new token; always false"
+            " now that the token is applied live"
+        )
     )
 
 

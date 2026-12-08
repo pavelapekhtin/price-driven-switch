@@ -4,7 +4,7 @@ from typing import TypeVar
 from fastapi import APIRouter, HTTPException, Response
 
 from price_driven_switch.api import ui_services
-from price_driven_switch.api.dependencies import SettingsDep
+from price_driven_switch.api.dependencies import AppStateDep, SettingsDep
 from price_driven_switch.api.ui_schemas import (
     ApplianceSettings,
     GridRentSettings,
@@ -87,8 +87,15 @@ async def check_token(request: TokenCheckRequest) -> TokenCheckResult:
 
 
 @router.put("/tibber-token")
-async def replace_token(request: TokenReplaceRequest) -> TokenReplaceResult:
-    """Store a new token after Tibber accepts it; rejected tokens are not saved."""
+async def replace_token(
+    request: TokenReplaceRequest, state: AppStateDep
+) -> TokenReplaceResult:
+    """Store a new token after Tibber accepts it; rejected tokens are not saved.
+
+    Price fetches read the stored token per call; the realtime subscription is
+    restarted with it, so no service restart is needed.
+    """
     if not await ui_services.replace_token(request.token):
         raise HTTPException(422, "Tibber rejected the token")
-    return TokenReplaceResult(token_configured=True, valid=True, restart_required=True)
+    await state.restart_realtime()
+    return TokenReplaceResult(token_configured=True, valid=True, restart_required=False)

@@ -589,10 +589,31 @@ def test_token_check_and_replace(
     assert response.json() == {
         "token_configured": True,
         "valid": True,
-        "restart_required": True,
+        "restart_required": False,
     }
     env_file = settings_dir / "price_driven_switch" / "config" / ".env"
     assert "good" in env_file.read_text()
+
+
+def test_token_replace_restarts_the_realtime_subscription(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, fake_tibber: FakeTibber
+) -> None:
+    async def check(self: TibberConnection) -> bool:
+        return True
+
+    monkeypatch.setattr(TibberConnection, "check_token_validity", check)
+    old = fake_tibber.instance
+    assert old is not None and old.api_token == SECRET
+
+    response = client.put("/api/ui/settings/tibber-token", json={"token": "fresh"})
+    assert response.status_code == 200
+    client.get("/")  # let the new subscription task run
+
+    assert fake_tibber.instance is not old
+    assert fake_tibber.instance is not None
+    assert fake_tibber.instance.api_token == "fresh"
+    assert TibberConnection().api_token == "fresh"
+    TibberRealtimeConnection.close.assert_awaited_once()  # type: ignore[attr-defined]
 
 
 def test_token_not_configured(
