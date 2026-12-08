@@ -28,6 +28,16 @@ LINE_PATTERN = re.compile(
     r"^(?P<time>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) \| (?P<level>[A-Z]+)\s*\| "
     r"(?P<message>.*)$"
 )
+# Tibber tokens are 43 URL-safe base64 characters. Requiring a letter and a digit
+# keeps ordinary long words and paths out. Backstop for tokens never seen here.
+TOKEN_SHAPE = re.compile(
+    r"(?<![A-Za-z0-9_-])(?=[A-Za-z0-9_-]*[A-Za-z])(?=[A-Za-z0-9_-]*\d)"
+    r"[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])"
+)
+# Every token seen by read_logs, kept in memory only for the process lifetime so a
+# replaced token stays redacted in older lines. Never written to disk or logs.
+_known_tokens: set[str] = set()
+
 CATEGORY_PATTERNS: list[tuple[s.LogCategory, re.Pattern[str]]] = [
     ("SWITCH", re.compile(r"\[(SWITCH|DECISION|PRICE|POWER|SUMMARY)\]")),
     ("SYSTEM", re.compile(r"\[(SESSION|CONFIG|ERROR)\]")),
@@ -66,6 +76,12 @@ def parse_lines(lines: list[str]) -> list[s.LogLine]:
     return entries
 
 
+def _redact(message: str) -> str:
+    for token in sorted(_known_tokens, key=len, reverse=True):
+        message = message.replace(token, "[redacted]")
+    return TOKEN_SHAPE.sub("[redacted]", message)
+
+
 def read_logs(
     path: str | Path,
     lines: int,
@@ -75,8 +91,11 @@ def read_logs(
 ) -> s.LogsResponse:
     """The last `lines` entries at `level` or above in `category`.
 
-    Any occurrence of `redact` (the Tibber token) becomes "[redacted]".
+    Any occurrence of `redact` (the Tibber token), of a token seen earlier in this
+    process, or of anything shaped like a Tibber token becomes "[redacted]".
     """
+    if redact and redact != "None":
+        _known_tokens.add(redact)
     file = Path(path)
     if not file.exists():
         return s.LogsResponse(file_found=False, lines=[])
@@ -89,7 +108,6 @@ def read_logs(
             continue
         if category != "ALL" and entry.category != category:
             continue
-        if redact:
-            entry.message = entry.message.replace(redact, "[redacted]")
+        entry.message = _redact(entry.message)
         kept.append(entry)
     return s.LogsResponse(file_found=True, lines=list(kept))
