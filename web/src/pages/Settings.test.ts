@@ -61,14 +61,14 @@ function setup(
   today = "2026-12-08",
 ) {
   const routes: Record<string, Handler> = {
-    "GET /api/ui/settings": () => json(data),
-    "POST /api/ui/settings/tibber-token/check": () => json({ valid: true }),
-    "PUT /api/ui/settings/price": (b) => json(b),
-    "PUT /api/ui/settings/power-limit": (b) => json(b),
-    "PUT /api/ui/settings/grid-rent": (b) => json(b),
-    "POST /api/ui/settings/appliances": (b) => json(b, 201),
-    "DELETE /api/ui/settings/appliances/Floor%20heating": () => new Response(null, { status: 204 }),
-    "PUT /api/ui/settings/tibber-token": () =>
+    "GET api/ui/settings": () => json(data),
+    "POST api/ui/settings/tibber-token/check": () => json({ valid: true }),
+    "PUT api/ui/settings/price": (b) => json(b),
+    "PUT api/ui/settings/power-limit": (b) => json(b),
+    "PUT api/ui/settings/grid-rent": (b) => json(b),
+    "POST api/ui/settings/appliances": (b) => json(b, 201),
+    "DELETE api/ui/settings/appliances/Floor%20heating": () => new Response(null, { status: 204 }),
+    "PUT api/ui/settings/tibber-token": () =>
       json({ token_configured: true, valid: true, restart_required: false }),
     ...overrides,
   };
@@ -112,7 +112,7 @@ describe("Settings page", () => {
   it("shows an error with a retry when loading fails", async () => {
     let fail = true;
     setup({
-      "GET /api/ui/settings": () => (fail ? json({ detail: "down" }, 500) : json(settingsFixture())),
+      "GET api/ui/settings": () => (fail ? json({ detail: "down" }, 500) : json(settingsFixture())),
     });
     await screen.findByText(new RegExp(s.loadFailed));
     fail = false;
@@ -135,7 +135,7 @@ describe("Settings page", () => {
     await fireEvent.input(screen.getByLabelText(s.appliances.newName), { target: { value: "Dryer" } });
     await fireEvent.click(screen.getByRole("button", { name: s.appliances.add }));
     await screen.findByRole("link", { name: /Dryer/ });
-    expect(calls("POST /api/ui/settings/appliances")[0]).toMatchObject({
+    expect(calls("POST api/ui/settings/appliances")[0]).toMatchObject({
       name: "Dryer",
       mode: "price_limit",
       setpoint: 0.5,
@@ -148,10 +148,10 @@ describe("Settings page", () => {
     const { calls } = setup();
     await loaded();
     await fireEvent.click(screen.getByRole("button", { name: "Remove Floor heating" }));
-    expect(calls("DELETE /api/ui/settings/appliances/Floor%20heating")).toHaveLength(0);
+    expect(calls("DELETE api/ui/settings/appliances/Floor%20heating")).toHaveLength(0);
     await fireEvent.click(screen.getByRole("button", { name: "Confirm removing Floor heating" }));
     await waitFor(() => expect(screen.queryByRole("link", { name: /Floor heating/ })).toBeNull());
-    expect(calls("DELETE /api/ui/settings/appliances/Floor%20heating")).toHaveLength(1);
+    expect(calls("DELETE api/ui/settings/appliances/Floor%20heating")).toHaveLength(1);
   });
 
   it("saves the price settings automatically and confirms it", async () => {
@@ -160,7 +160,7 @@ describe("Settings page", () => {
     const section = screen.getByRole("region", { name: s.price.title });
     await fireEvent.click(within(section).getByRole("switch", { name: s.price.includeGridRent }));
     await within(section).findByText(s.save.saved);
-    expect(calls("PUT /api/ui/settings/price")).toEqual([
+    expect(calls("PUT api/ui/settings/price")).toEqual([
       { include_grid_rent: false, norgespris_rate: 50, energy_source: "norgespris" },
     ]);
   });
@@ -168,7 +168,7 @@ describe("Settings page", () => {
   it("shows the server's error when a save fails, with a retry", async () => {
     let fail = true;
     const { calls } = setup({
-      "PUT /api/ui/settings/power-limit": (b) => (fail ? json({ detail: "budget too low" }, 422) : json(b)),
+      "PUT api/ui/settings/power-limit": (b) => (fail ? json({ detail: "budget too low" }, 422) : json(b)),
     });
     await loaded();
     const section = screen.getByRole("region", { name: s.powerLimit.title });
@@ -180,7 +180,7 @@ describe("Settings page", () => {
     fail = false;
     await fireEvent.click(within(section).getByRole("button", { name: s.save.retry }));
     await within(section).findByText(s.save.saved);
-    expect(calls("PUT /api/ui/settings/power-limit").at(-1)).toEqual({ enabled: true, budget_kw: 7.5 });
+    expect(calls("PUT api/ui/settings/power-limit").at(-1)).toEqual({ enabled: true, budget_kw: 7.5 });
   });
 
   it("does not save a number out of range", async () => {
@@ -191,7 +191,7 @@ describe("Settings page", () => {
     await fireEvent.input(input, { target: { value: "-3" } });
     expect(input.getAttribute("aria-invalid")).toBe("true");
     await new Promise((r) => setTimeout(r, 10));
-    expect(calls("PUT /api/ui/settings/price")).toHaveLength(0);
+    expect(calls("PUT api/ui/settings/price")).toHaveLength(0);
   });
 
   it("shows the flat base tariff as the earliest period, with rates editable once a later one has started", async () => {
@@ -222,8 +222,8 @@ describe("Settings page", () => {
     const day = within(past).getAllByLabelText(s.gridRent.day)[0] as HTMLInputElement;
     expect(day.disabled).toBe(false);
     await fireEvent.input(day, { target: { value: "61" } });
-    await waitFor(() => expect(calls("PUT /api/ui/settings/grid-rent")).toHaveLength(1));
-    expect(calls("PUT /api/ui/settings/grid-rent")[0].periods[0].jan_mar.day).toBe(61);
+    await waitFor(() => expect(calls("PUT api/ui/settings/grid-rent")).toHaveLength(1));
+    expect(calls("PUT api/ui/settings/grid-rent")[0].periods[0].jan_mar.day).toBe(61);
   });
 
   it("edits the base tariff when there are no periods", async () => {
@@ -234,16 +234,16 @@ describe("Settings page", () => {
     const base = screen.getByRole("group", { name: new RegExp(s.gridRent.base) });
     const day = within(base).getAllByLabelText(s.gridRent.day)[0];
     await fireEvent.input(day, { target: { value: "52" } });
-    await waitFor(() => expect(calls("PUT /api/ui/settings/grid-rent")).toHaveLength(1));
-    expect(calls("PUT /api/ui/settings/grid-rent")[0].base.jan_mar.day).toBe(52);
+    await waitFor(() => expect(calls("PUT api/ui/settings/grid-rent")).toHaveLength(1));
+    expect(calls("PUT api/ui/settings/grid-rent")[0].base.jan_mar.day).toBe(52);
   });
 
   it("adds a tariff period and saves it", async () => {
     const { calls } = setup();
     await loaded();
     await fireEvent.click(screen.getByRole("button", { name: s.gridRent.add }));
-    await waitFor(() => expect(calls("PUT /api/ui/settings/grid-rent")).toHaveLength(1));
-    const saved = calls("PUT /api/ui/settings/grid-rent")[0];
+    await waitFor(() => expect(calls("PUT api/ui/settings/grid-rent")).toHaveLength(1));
+    const saved = calls("PUT api/ui/settings/grid-rent")[0];
     expect(saved.periods.map((p: { valid_from: string }) => p.valid_from)).toEqual([
       "2027-01-01",
       "2027-01-02",
@@ -256,7 +256,7 @@ describe("Settings page", () => {
     await loaded();
     const section = screen.getByRole("region", { name: s.tibber.title });
     await within(section).findByText(s.tibber.connected);
-    expect(calls("POST /api/ui/settings/tibber-token/check")).toEqual([{}]);
+    expect(calls("POST api/ui/settings/tibber-token/check")).toEqual([{}]);
     const input = within(section).getByLabelText(s.tibber.newToken) as HTMLInputElement;
     expect(input.type).toBe("password");
     expect(input.value).toBe("");
@@ -270,14 +270,14 @@ describe("Settings page", () => {
     await fireEvent.input(input, { target: { value: TOKEN } });
     await fireEvent.click(within(section).getByRole("button", { name: s.tibber.replace }));
     await within(section).findByText(s.tibber.replaced);
-    expect(calls("PUT /api/ui/settings/tibber-token")).toEqual([{ token: TOKEN }]);
+    expect(calls("PUT api/ui/settings/tibber-token")).toEqual([{ token: TOKEN }]);
     expect(input.value).toBe("");
     expect(document.body.innerHTML).not.toContain(TOKEN);
   });
 
   it("says so when Tibber rejects a new token", async () => {
     setup({
-      "PUT /api/ui/settings/tibber-token": () => json({ detail: "Tibber rejected the token" }, 422),
+      "PUT api/ui/settings/tibber-token": () => json({ detail: "Tibber rejected the token" }, 422),
     });
     await loaded();
     const section = screen.getByRole("region", { name: s.tibber.title });

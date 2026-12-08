@@ -1535,7 +1535,7 @@
   "paths": {
     "/": {
       "get": {
-        "description": "Root endpoint providing API information.",
+        "description": "Root endpoint providing API information.\n\nA browser (Accept: text/html) gets the built web UI instead, when the\nimage ships one; API clients keep the JSON payload.",
         "operationId": "root__get",
         "responses": {
           "200": {

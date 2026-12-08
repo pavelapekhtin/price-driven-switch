@@ -1,0 +1,12 @@
+# Build context for price_driven_switch/dockerfile (context: repo root).
+# Keep secrets, local state and host-built artefacts out of the image build.
+.git
+.env
+.venv
+.claude
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
+web/node_modules
+web/dist
+logs

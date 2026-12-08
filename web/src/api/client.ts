@@ -2,8 +2,10 @@
 //
 // Types come from schema.d.ts, generated from the backend's OpenAPI schema:
 //   uv run python scripts/export_openapi.py && (cd web && npm run gen:api)
-// URLs are always relative (default base "/api/ui/"), so the same build works
-// behind nginx in production and through the Vite proxy in development.
+// URLs are page-relative with no leading slash (default base "api/ui/"), so the
+// same build works when FastAPI serves it at "/", behind a reverse proxy that
+// strips a subpath prefix (for example "/tibber/"), and through the Vite proxy
+// in development.
 
 import type { components, paths } from "./schema";
 
@@ -84,9 +86,11 @@ export interface ClientOptions {
 }
 
 const UI_PREFIX = "/api/ui/";
+// Page-relative (no leading slash), so a reverse-proxy subpath is kept.
+const DEFAULT_BASE = "api/ui/";
 
 export function createClient({
-  base = UI_PREFIX,
+  base = DEFAULT_BASE,
   fetch: fetchFn = (...args) => fetch(...args),
 }: ClientOptions = {}) {
   async function request(
