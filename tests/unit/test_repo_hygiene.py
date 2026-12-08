@@ -12,9 +12,13 @@ pytestmark = pytest.mark.unit
 
 
 def _tracked() -> set[str]:
-    out = subprocess.run(
-        ["git", "ls-files"], cwd=ROOT, check=True, capture_output=True, text=True
-    ).stdout
+    """Tracked paths; empty outside a git checkout (the tests then skip)."""
+    try:
+        out = subprocess.run(
+            ["git", "ls-files"], cwd=ROOT, check=True, capture_output=True, text=True
+        ).stdout
+    except (OSError, subprocess.CalledProcessError):
+        return set()
     return set(out.splitlines())
 
 
