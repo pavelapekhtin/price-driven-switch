@@ -66,6 +66,8 @@ Tested to work on arm64 and amd64 architectures, if you want to run it on a diff
 ### Initial Setup
 
 1. **Access Web Interface**: Navigate to `http://localhost` (Docker) or `http://localhost:8501` (local)
+   - **New web UI (preview)**: the Docker image also serves the new UI from the API port, `http://localhost:8080/`. The Streamlit UI stays on `:8501` during the transition.
+   - **Behind your own reverse proxy**: point the proxy at port 8080, at the root or at a subpath with the prefix stripped (for example `location /tibber/ { proxy_pass http://<app-host>:8080/; }` in nginx). The UI uses relative asset and API URLs, so it works under any prefix; open it with the trailing slash (`/tibber/`). Moving from Streamlit to the new UI is changing the proxied port from 8501 to 8080, and rolling back is the reverse.
 2. **Add Tibber Token**: Get your token from [Tibber Developer Settings](https://developer.tibber.com/settings/accesstoken)
 3. **Configure Appliances**: Add and configure your appliances in the Settings page
 

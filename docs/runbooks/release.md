@@ -17,6 +17,8 @@ Pushing the tag triggers `.github/workflows/test-and-publish.yml`: tests, then m
 
 The app image is `python:3.11-slim` and installs from the committed `uv.lock` (`uv sync --locked --no-dev`), so it ships the versions CI tested; a stale lock fails the image build. Dependabot proposes base-image patch updates for both dockerfiles.
 
+The app dockerfile is multi-stage: a `node:22` stage (major from `web/.nvmrc`) runs `npm ci && npm run build` in `web/`, and only `web/dist` is copied into the Python image at `/app/web/dist`. FastAPI then serves the new UI on the API port (`:8080/`, SPA fallback for non-API paths; `/api/...`, `/docs` and `/openapi.json` are unchanged, and `GET /` still returns its JSON to non-browser clients). Streamlit keeps running on `:8501` under supervisord. CI's `docker` job builds the image on every PR.
+
 ## 2. Deploy (production)
 
 Production never builds anything: it pulls the published image from Docker Hub (`docker-compose.yml` uses `pavelapekhtin/price-driven-switch:latest`). Deploy only on an explicit ask, and never from an agent session.
@@ -29,8 +31,11 @@ docker compose up -d
 docker compose ps
 curl -fsS http://localhost:8080/docs >/dev/null && echo api ok     # FastAPI
 curl -fsS http://localhost:8501/_stcore/health && echo ui ok        # Streamlit
+curl -fsS -H 'Accept: text/html' http://localhost:8080/ | grep -q 'id="app"' && echo web ok   # new UI
 docker logs --since 2m setpoint-app
 ```
+
+A host whose own reverse proxy owns port 80 reaches the new UI by proxying to `:8080` instead of `:8501`, at the root or at a subpath with the prefix stripped (the UI uses relative asset and API URLs). That switch, and rolling it back, is an operator step outside a release.
 
 The `setpoint-config` volume keeps `settings.toml`, `prices.json` and logs across upgrades.
 

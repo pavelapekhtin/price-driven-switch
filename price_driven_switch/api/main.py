@@ -17,6 +17,7 @@ from price_driven_switch.api.routers import (
     ui_status,
 )
 from price_driven_switch.api.state import AppState
+from price_driven_switch.api.web_app import mount_web, web_dist
 
 # Endpoints for the new frontend; the on/off endpoints stay unprefixed.
 UI_PREFIX = "/api/ui"
@@ -54,6 +55,8 @@ def create_app() -> FastAPI:
         ui_overrides,
     ):
         app.include_router(ui_router.router, prefix=UI_PREFIX, tags=["ui"])
+    # Last: the built web UI and its SPA fallback must not shadow any route.
+    mount_web(app, web_dist())
     return app
 
 

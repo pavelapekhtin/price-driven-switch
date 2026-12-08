@@ -143,7 +143,10 @@ async function loaded() {
 }
 
 const calls = (fetch: ReturnType<typeof vi.fn>, path: string) =>
-  fetch.mock.calls.filter(([u]) => String(u).startsWith(path)).length;
+  fetch.mock.calls.filter(([u]) => {
+    const url = new URL(String(u), "http://x/");
+    return (url.pathname + url.search).startsWith(path);
+  }).length;
 
 describe("Dashboard", () => {
   beforeEach(() => {

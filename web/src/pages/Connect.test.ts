@@ -47,7 +47,7 @@ describe("Connect", () => {
     await submit(" abc123 ");
     await waitFor(() => expect(onconnected).toHaveBeenCalledOnce());
     const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
-    expect(String(url)).toContain("/api/ui/settings/tibber-token");
+    expect(String(url)).toContain("api/ui/settings/tibber-token");
     expect(init.method).toBe("PUT");
     expect(JSON.parse(String(init.body))).toEqual({ token: "abc123" });
   });

@@ -1,4 +1,17 @@
-# Use an official Python runtime as a parent image
+# Stage 1: build the web UI (web/). Node only lives in this stage; the major
+# version matches web/.nvmrc and CI. The runtime image below stays Python-only.
+FROM node:22-slim AS web
+WORKDIR /src/web
+# Install from the lockfile first (cached until it changes); npm ci fails if
+# package-lock.json is out of date.
+COPY web/package.json web/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY web/ ./
+# vite.config.ts reads the app version from ../pyproject.toml.
+COPY pyproject.toml /src/pyproject.toml
+RUN npm run build
+
+# Stage 2: the runtime image. Use an official Python runtime as a parent image
 FROM python:3.11-slim
 
 # Set environment variables to make Python output unbuffered and disable creation of .pyc files
@@ -27,6 +40,10 @@ RUN pip install --no-cache-dir uv && \
 # Copy application code (importable via PYTHONPATH=/app)
 COPY price_driven_switch/ /app/price_driven_switch
 COPY price_driven_switch/config/supervisord.conf /etc/supervisor/conf.d/supervisord.conf
+
+# The built web UI; FastAPI serves it on :8080 (price_driven_switch/api/web_app.py
+# finds it at /app/web/dist). Streamlit on :8501 is unchanged.
+COPY --from=web /src/web/dist /app/web/dist
 
 # Create a non-root user and change ownership of the working directory
 RUN useradd -m appuser && chown -R appuser /app

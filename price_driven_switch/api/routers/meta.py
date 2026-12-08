@@ -1,14 +1,23 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
+from fastapi.responses import FileResponse
 
 from price_driven_switch.api.dependencies import TibberDep
 from price_driven_switch.api.schemas import RootInfo, SubscriptionInfo
+from price_driven_switch.api.web_app import index_file, wants_html
 
 router = APIRouter()
 
 
-@router.get("/")
-async def root() -> RootInfo:
-    """Root endpoint providing API information."""
+@router.get("/", response_model=RootInfo)
+async def root(request: Request) -> RootInfo | FileResponse:
+    """Root endpoint providing API information.
+
+    A browser (Accept: text/html) gets the built web UI instead, when the
+    image ships one; API clients keep the JSON payload.
+    """
+    index = index_file(request.app)
+    if index is not None and wants_html(request):
+        return FileResponse(index)
     return RootInfo(
         message="Price-Driven Switch API",
         endpoints={

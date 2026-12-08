@@ -9,14 +9,14 @@ function jsonResponse(body: unknown, status = 200): Response {
 }
 
 describe("api client", () => {
-  it("requests a relative /api/ui/ URL with no host", async () => {
+  it("requests a relative api/ui/ URL with no host or leading slash", async () => {
     const fetchFn = vi.fn().mockResolvedValue(jsonResponse({ lines: [] }));
     const api = createClient({ fetch: fetchFn });
 
     await api.get("/api/ui/logs");
 
     const url = fetchFn.mock.calls[0][0] as string;
-    expect(url).toBe("/api/ui/logs");
+    expect(url).toBe("api/ui/logs");
   });
 
   it("encodes query parameters", async () => {
@@ -25,7 +25,7 @@ describe("api client", () => {
 
     await api.get("/api/ui/prices", { query: { day: "tomorrow" } });
 
-    expect(fetchFn.mock.calls[0][0]).toBe("/api/ui/prices?day=tomorrow");
+    expect(fetchFn.mock.calls[0][0]).toBe("api/ui/prices?day=tomorrow");
   });
 
   it("fills and escapes path parameters", async () => {
@@ -37,7 +37,7 @@ describe("api client", () => {
     });
 
     expect(fetchFn.mock.calls[0][0]).toBe(
-      "/api/ui/settings/appliances/Water%20heater",
+      "api/ui/settings/appliances/Water%20heater",
     );
     expect(fetchFn.mock.calls[0][1].method).toBe("DELETE");
   });

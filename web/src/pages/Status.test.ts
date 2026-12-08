@@ -70,9 +70,9 @@ const logsBody: Schemas["LogsResponse"] = {
 function fakeClient(fail = false) {
   const fetchFn = vi.fn(async (url: string) => {
     if (fail) return new Response("boom", { status: 500 });
-    const body = url.startsWith("/api/ui/status")
+    const body = url.startsWith("api/ui/status")
       ? statusBody
-      : url.startsWith("/api/ui/schedule")
+      : url.startsWith("api/ui/schedule")
         ? scheduleBody
         : logsBody;
     return new Response(JSON.stringify(body), { status: 200 });
@@ -121,7 +121,7 @@ describe("Status page", () => {
 
     await vi.waitFor(() => {
       const urls = fetchFn.mock.calls.map((c) => c[0] as string);
-      expect(urls).toContain("/api/ui/logs?lines=50&level=WARNING&category=TIBBER");
+      expect(urls).toContain("api/ui/logs?lines=50&level=WARNING&category=TIBBER");
     });
   });
 

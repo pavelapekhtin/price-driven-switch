@@ -110,9 +110,9 @@ function server(appliances = [boiler]) {
   const fetch = vi.fn(async (url: string, init: RequestInit) => {
     const body = init.body ? JSON.parse(String(init.body)) : undefined;
     calls.push({ method: init.method ?? "GET", url, body });
-    if (url === "/api/ui/settings/appliances") return json(appliances);
-    if (url.startsWith("/api/ui/settings/appliances/")) return json(body);
-    if (url === "/api/ui/schedule?day=today")
+    if (url === "api/ui/settings/appliances") return json(appliances);
+    if (url.startsWith("api/ui/settings/appliances/")) return json(body);
+    if (url === "api/ui/schedule?day=today")
       return json({
         day: "today",
         date: "2026-12-08",
@@ -128,13 +128,13 @@ function server(appliances = [boiler]) {
           },
         ],
       });
-    if (url.startsWith("/api/ui/prices?day=")) {
+    if (url.startsWith("api/ui/prices?day=")) {
       const day = url.split("=")[1];
       return json(prices(day, day === "today"));
     }
-    if (url === "/api/ui/schedule/preview") return json(preview(body));
-    if (url === "/api/ui/overrides/Boiler") return json(overrides());
-    const put = url.match(/^\/api\/ui\/overrides\/Boiler\/(today|tomorrow)\/(\d+)$/);
+    if (url === "api/ui/schedule/preview") return json(preview(body));
+    if (url === "api/ui/overrides/Boiler") return json(overrides());
+    const put = url.match(/^api\/ui\/overrides\/Boiler\/(today|tomorrow)\/(\d+)$/);
     if (put) {
       const [, day, hour] = put;
       const rest = forced[day].filter((o) => o.hour !== Number(hour));
@@ -144,7 +144,7 @@ function server(appliances = [boiler]) {
           : [...rest, { hour: Number(hour), state: body.state }].sort((a, b) => a.hour - b.hour);
       return json(overrides());
     }
-    if (/^\/api\/ui\/overrides\/Boiler\/(today|tomorrow)$/.test(url)) {
+    if (/^api\/ui\/overrides\/Boiler\/(today|tomorrow)$/.test(url)) {
       forced[url.split("/").at(-1)!] = [];
       return json(overrides());
     }
@@ -196,10 +196,10 @@ describe("Appliance page", () => {
     expect(await screen.findByText(s.warnings.caps_below_total, { exact: false })).toBeTruthy();
     await waitFor(() => {
       const put = calls.find((c) => c.method === "PUT");
-      expect(put?.url).toBe("/api/ui/settings/appliances/Boiler");
+      expect(put?.url).toBe("api/ui/settings/appliances/Boiler");
       expect(put?.body).toMatchObject({ name: "Boiler", mode: "cheapest_hours", hours_per_day: 6 });
     });
-    const posts = calls.filter((c) => c.url === "/api/ui/schedule/preview");
+    const posts = calls.filter((c) => c.url === "api/ui/schedule/preview");
     expect(posts.at(-1)?.body).toMatchObject({ mode: "cheapest_hours", hours_per_day: 6, day: "today" });
     expect(await screen.findByText(s.save.saved)).toBeTruthy();
   });
@@ -250,8 +250,8 @@ describe("Appliance page", () => {
     await fireEvent.click(screen.getByRole("radio", { name: s.manual.forceOn }));
 
     await waitFor(() => {
-      const put = calls.find((c) => c.method === "PUT" && c.url.startsWith("/api/ui/overrides/"));
-      expect(put?.url).toBe("/api/ui/overrides/Boiler/today/16");
+      const put = calls.find((c) => c.method === "PUT" && c.url.startsWith("api/ui/overrides/"));
+      expect(put?.url).toBe("api/ui/overrides/Boiler/today/16");
       expect(put?.body).toEqual({ state: "on" });
     });
     // Listed under the chart, marked in the chart, and included in the preview.
@@ -261,13 +261,13 @@ describe("Appliance page", () => {
       expect(label).toContain(strings.ui.hourState.forcedOn);
     });
     await waitFor(() => {
-      const post = calls.filter((c) => c.url === "/api/ui/schedule/preview").at(-1);
+      const post = calls.filter((c) => c.url === "api/ui/schedule/preview").at(-1);
       expect(post?.body).toMatchObject({ overrides: [{ hour: 16, state: "on" }] });
     });
 
     await fireEvent.click(screen.getByRole("button", { name: s.manual.clearHour("16:00") }));
     await waitFor(() => {
-      const put = calls.filter((c) => c.method === "PUT" && c.url.startsWith("/api/ui/overrides/")).at(-1);
+      const put = calls.filter((c) => c.method === "PUT" && c.url.startsWith("api/ui/overrides/")).at(-1);
       expect(put?.body).toEqual({ state: "auto" });
     });
     await waitFor(() => expect(screen.queryByText(s.manual.item("16:00", s.manual.forceOn))).toBeNull());
@@ -283,7 +283,7 @@ describe("Appliance page", () => {
 
     await fireEvent.click(screen.getByRole("button", { name: s.manual.clearAll }));
     await waitFor(() => {
-      expect(calls.some((c) => c.method === "DELETE" && c.url === "/api/ui/overrides/Boiler/today")).toBe(true);
+      expect(calls.some((c) => c.method === "DELETE" && c.url === "api/ui/overrides/Boiler/today")).toBe(true);
     });
     await waitFor(() => expect(screen.queryByText(s.manual.item("20:00", s.manual.forceOff))).toBeNull());
   });

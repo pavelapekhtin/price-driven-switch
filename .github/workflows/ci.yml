@@ -64,6 +64,48 @@ jobs:
             exit 1
           fi
 
+      - name: Built index.html references assets relatively (subpath-safe)
+        run: |
+          if grep -En "(src|href)=\"/" dist/index.html; then
+            echo "::error::dist/index.html has a root-absolute asset URL; keep base './' in vite.config.ts"
+            exit 1
+          fi
+
+  docker:
+    # Builds the app image (incl. the Node stage that builds web/) on every PR,
+    # so a broken web build or Dockerfile fails before a release tag.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build the app image (not pushed)
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: ./price_driven_switch/dockerfile
+          load: true
+          push: false
+          tags: price-driven-switch:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Image ships the web UI and FastAPI serves it
+        run: |
+          docker run --rm --entrypoint sh price-driven-switch:ci -c '
+            set -e
+            test -f /app/web/dist/index.html
+            if grep -Eq "(src|href)=\"/" /app/web/dist/index.html; then exit 1; fi
+            python -c "from price_driven_switch.api.main import app; from price_driven_switch.api.web_app import index_file; assert index_file(app) is not None"
+          '
+
+      - name: Report image size
+        run: |
+          size=$(docker image inspect price-driven-switch:ci --format '{{.Size}}')
+          echo "Image size: $((size / 1024 / 1024)) MiB" | tee -a "$GITHUB_STEP_SUMMARY"
+
   openapi-drift:
     runs-on: ubuntu-latest
     steps:

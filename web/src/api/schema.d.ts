@@ -14,6 +14,9 @@ export interface paths {
         /**
          * Root
          * @description Root endpoint providing API information.
+         *
+         *     A browser (Accept: text/html) gets the built web UI instead, when the
+         *     image ships one; API clients keep the JSON payload.
          */
         get: operations["root__get"];
         put?: never;
