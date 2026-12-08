@@ -1,3 +1,37 @@
+## 4.6.0 (2026-12-08)
+
+### Feat
+
+- **ui**: serve the built web app from FastAPI in a multi-stage image
+- **ui**: manual hours panel on the appliance page
+- **backend**: manual hour overrides per appliance for today and tomorrow
+- **ui**: first-run connect screen and a marked stale price on the dashboard
+- **ui**: allow correcting rates of past grid-rent periods
+- **ui**: dashboard page with price now, power budget, hour chart and appliances
+- **ui**: appliance settings page with autosave and server preview
+- **api**: return the price-limit cutoff in the schedule preview
+- **ui**: settings page with auto-saving sections and dated tariff periods
+- **ui**: status page with connections, power, appliance reasons and logs
+- **api**: per-appliance day/night hour limits in switch logic, settings and UI API
+- **backend**: day/night window limits in the scheduler
+- **ui**: add the hour-column chart and shared UI controls
+- **ui**: add price tier and run joining logic for the hour chart
+- **api**: apply a replaced Tibber token without restarting the service
+- **web**: scaffold Svelte 5 + Vite frontend with theme, shell, typed API client and CI
+- **api**: cheapest_hours appliance mode in switch logic, settings and UI API
+- **backend**: add the cheapest-hours scheduler
+- **api**: add the /api/ui/ HTTP API for the new frontend
+- **backend**: expose price split, cache time and decision records for the UI API
+
+### Fix
+
+- **ui**: find the current hour by HourPrice.start on DST days
+- **backend**: map price-list positions to local clock hours on DST days
+- **backend**: index the current hour by its position in the day's price list
+- **ui**: redact every Tibber token seen by the logs endpoint
+- **api**: keep the power budget when the power limit is turned off
+- **release**: redirect to /dev/null, not /staging/null in release.sh
+
 ## 4.5.1 (2026-12-07)
 
 ### Fix
