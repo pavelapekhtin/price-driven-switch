@@ -66,6 +66,12 @@ describe("App shell", () => {
     expect(back.getAttribute("href")).toBe("#/");
   });
 
+  it("renders the settings page on #/settings", async () => {
+    window.location.hash = "#/settings";
+    render(App);
+    expect(await screen.findByText(new RegExp(strings.settings.version))).toBeTruthy();
+  });
+
   it("shows a not-found page for unknown routes", () => {
     window.location.hash = "#/nope";
     render(App);

@@ -2,6 +2,7 @@
   import Nav from "./components/Nav.svelte";
   import Page from "./components/Page.svelte";
   import Status from "./pages/Status.svelte";
+  import Settings from "./pages/Settings.svelte";
   import { parseHash, section, type Route } from "./router";
   import { strings } from "./strings";
   import {
@@ -63,6 +64,8 @@
         <p>{strings.notFoundBody}</p>
       {:else if route.name === "status"}
         <Status />
+      {:else if route.name === "settings"}
+        <Settings />
       {:else}
         <p>{strings.placeholder}</p>
       {/if}
