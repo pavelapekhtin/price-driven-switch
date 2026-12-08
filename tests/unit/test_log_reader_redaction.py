@@ -33,6 +33,14 @@ def test_replaced_token_stays_redacted(tmp_path) -> None:
     assert [e.message for e in out.lines] == ["a [redacted]", "b [redacted]"]
 
 
+def test_replaced_token_outside_the_shape_stays_redacted(tmp_path) -> None:
+    short_old = "shortOldToken-123"
+    file = _log(tmp_path, f"a {short_old}")
+    log_reader.read_logs(file, 10, "INFO", "ALL", redact=short_old)
+    out = log_reader.read_logs(file, 10, "INFO", "ALL", redact=NEW)
+    assert out.lines[0].message == "a [redacted]"
+
+
 def test_unknown_token_shape_is_redacted(tmp_path) -> None:
     file = _log(tmp_path, f"leak {OLD} end", "path /api/ui/settings/appliances ok")
     out = log_reader.read_logs(file, 10, "INFO", "ALL", redact=None)
