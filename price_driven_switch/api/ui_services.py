@@ -27,6 +27,7 @@ from price_driven_switch.backend.day_hours import (
     DEFAULT_TIMEZONE,
     hour_index,
     hour_starts,
+    hours_in_day,
     settings_timezone,
 )
 from price_driven_switch.backend.grid_rent import (
@@ -38,6 +39,12 @@ from price_driven_switch.backend.grid_rent import (
     is_night_time,
     is_weekend_or_holiday,
     night_window_hours,
+)
+from price_driven_switch.backend.overrides import (
+    DayOverrides,
+    OverrideStore,
+    apply_overrides,
+    forced_list,
 )
 from price_driven_switch.backend.price_file import TOMORROW_REFRESH_TIME, PriceFile
 from price_driven_switch.backend.prices import Prices
@@ -254,7 +261,10 @@ def _current_state(
     state: AppState,
     mode: s.ApplianceMode = "price_limit",
     tz: ZoneInfo | None = None,
+    forced: DayOverrides | None = None,
 ) -> s.CurrentState | None:
+    """The appliance's state now; `plan.hours` already has `forced` applied."""
+    forced = forced or {}
     hours = plan.hours
     tz = tz or ZoneInfo(DEFAULT_TIMEZONE)
     # Position in today's hour list, not the clock hour (they differ on DST days).
@@ -270,6 +280,8 @@ def _current_state(
     cheapest = mode == "cheapest_hours"
     if price_on and not on:
         reason: s.StateReason = "held_off"
+    elif hour_now in forced:
+        reason = "forced_on" if price_on else "forced_off"
     elif price_on != rule_on:
         reason = "window_minimum" if price_on else "window_maximum"
     elif price_on:
@@ -308,22 +320,35 @@ def build_schedule(
     tomorrow_night = day_night(settings, "tomorrow", len(tomorrow_totals))
     prices = Prices(api_dict, settings=settings)
     tz = settings_timezone(settings)
+    store = OverrideStore()
+    the_date = day_date(day)
+    forced_day = store.day_all(the_date, today=now().date())
+    forced_tomorrow = store.day_all(the_date + timedelta(days=1), today=now().date())
     appliances = []
     for name, appliance in settings.get("Appliances", {}).items():
         fields = mode_fields(appliance)
-        plan = mode_plan(fields, totals, night)
+        forced = forced_day.get(name, {})
+        auto = mode_plan(fields, totals, night)
+        # Overrides replace the mode's value; the mode's own plan is unchanged.
+        plan = DayPlan(apply_overrides(auto.hours, forced), auto.base, auto.warnings)
         hours = plan.hours
         cutoff = mode_cutoff(fields, totals, prices)
         current = None
         if day == "today" and hours:
-            tomorrow_hours = mode_hours(fields, tomorrow_totals, tomorrow_night)
-            current = _current_state(name, plan, tomorrow_hours, state, fields.mode, tz)
+            tomorrow_hours = apply_overrides(
+                mode_hours(fields, tomorrow_totals, tomorrow_night),
+                forced_tomorrow.get(name, {}),
+            )
+            current = _current_state(
+                name, plan, tomorrow_hours, state, fields.mode, tz, forced
+            )
         appliances.append(
             s.ApplianceSchedule(
                 **fields.model_dump(),
                 name=name,
                 cutoff=cutoff,
                 hours=hours,
+                forced=forced_list(forced, len(hours)),
                 warnings=list(plan.warnings),
                 current=current,
             )
@@ -337,10 +362,12 @@ def build_preview(
     api_dict: dict, settings: dict[str, Any], request: s.PreviewRequest
 ) -> s.PreviewResponse:
     """The day's schedule for draft appliance settings, from the same scheduler
-    the switches use. Reads only; nothing is saved."""
+    the switches use, with the draft manual overrides applied over it (they
+    count in the summary as shown). Reads only; nothing is saved."""
     totals = day_totals(api_dict, settings, request.day)
     plan = mode_plan(request, totals, day_night(settings, request.day, len(totals)))
-    hours = plan.hours
+    forced: DayOverrides = {o.hour: o.state for o in request.overrides}
+    hours = apply_overrides(plan.hours, forced)
     summary = schedule_summary([total * 100 for total in totals], hours)
 
     def ore(value: float | None) -> float | None:
@@ -359,7 +386,75 @@ def build_preview(
         ),
         warnings=list(plan.warnings),
         cutoff=mode_cutoff(request, totals, Prices(api_dict, settings=settings)),
+        forced=forced_list(forced, len(hours)),
     )
+
+
+# Manual hour overrides -------------------------------------------------------
+
+
+def _day_overrides_out(store: OverrideStore, name: str, day: s.Day) -> s.DayOverrides:
+    the_date = day_date(day)
+    forced = store.for_day(name, the_date, today=now().date())
+    return s.DayOverrides(
+        day=day,
+        date=the_date,
+        hours=[
+            s.HourOverride(hour=hour, state=state)
+            for hour, state in sorted(forced.items())
+        ],
+    )
+
+
+def _require_appliance(settings: dict[str, Any], name: str) -> None:
+    if name not in settings.get("Appliances", {}):
+        raise SettingsConflictError(404, f"Appliance '{name}' not found")
+
+
+def appliance_overrides(settings: dict[str, Any], name: str) -> s.ApplianceOverrides:
+    """An appliance's manual overrides for today and tomorrow."""
+    _require_appliance(settings, name)
+    store = OverrideStore()
+    return s.ApplianceOverrides(
+        name=name,
+        today=_day_overrides_out(store, name, "today"),
+        tomorrow=_day_overrides_out(store, name, "tomorrow"),
+    )
+
+
+def set_override(
+    settings: dict[str, Any],
+    name: str,
+    day: s.Day,
+    hour: int,
+    request: s.OverrideRequest,
+) -> s.ApplianceOverrides:
+    """Force one hour on or off, or clear it ("auto").
+
+    `hour` is the position in the day's price list (DST days have 23 or 25).
+    Today's current and past hours cannot be changed (422).
+    """
+    _require_appliance(settings, name)
+    tz = settings_timezone(settings)
+    the_date = day_date(day)
+    if not 0 <= hour < hours_in_day(the_date, tz):
+        raise SettingsConflictError(422, f"Hour {hour} is not in {the_date}")
+    if day == "today" and hour <= hour_index(now(), tz):
+        raise SettingsConflictError(
+            422, "The current hour and past hours cannot be overridden"
+        )
+    value = None if request.state == "auto" else request.state
+    OverrideStore().set_hour(name, the_date, hour, value, today=now().date())
+    return appliance_overrides(settings, name)
+
+
+def clear_overrides(
+    settings: dict[str, Any], name: str, day: s.Day
+) -> s.ApplianceOverrides:
+    """Clear all of an appliance's manual overrides for the day."""
+    _require_appliance(settings, name)
+    OverrideStore().clear_day(name, day_date(day), today=now().date())
+    return appliance_overrides(settings, name)
 
 
 # Settings --------------------------------------------------------------------

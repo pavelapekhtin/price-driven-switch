@@ -44,6 +44,7 @@ class SwitchLogger:
         self._last_power_status: str | None = None
         self._last_price_offset: float | None = None
         self._last_schedules: dict[str, tuple] = {}
+        self._last_overrides: dict[str, tuple[int, bool]] = {}
         self._session_start = datetime.now()
 
     def log_price_based_decision(
@@ -168,6 +169,17 @@ class SwitchLogger:
         logger.info(
             f"[SCHEDULE] {appliance_name} ({mode}, {limits}): hours {hours} - "
             f"{'ON' if on_now else 'OFF'} now{warned}"
+        )
+
+    def log_manual_override(self, appliance_name: str, hour: int, on: bool) -> None:
+        """Log a manual hour override (PDS-052) once per appliance and hour."""
+        key = (hour, on)
+        if self._last_overrides.get(appliance_name) == key:
+            return
+        self._last_overrides[appliance_name] = key
+        logger.info(
+            f"[SCHEDULE] {appliance_name}: forced {'ON' if on else 'OFF'} "
+            f"by a manual override (hour {hour})"
         )
 
     def log_system_summary(

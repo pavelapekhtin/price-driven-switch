@@ -61,6 +61,69 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/ui/overrides/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Overrides
+         * @description The appliance's forced hours for today and tomorrow.
+         */
+        get: operations["read_overrides_api_ui_overrides__name__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ui/overrides/{name}/{day}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Clear Overrides
+         * @description Clear all of the appliance's forced hours for the day.
+         */
+        delete: operations["clear_overrides_api_ui_overrides__name___day__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ui/overrides/{name}/{day}/{hour}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Override
+         * @description Force one hour on or off, or clear it with `auto`.
+         *
+         *     Today's current and past hours return 422. Tomorrow can be set before its
+         *     prices are published.
+         */
+        put: operations["set_override_api_ui_overrides__name___day___hour__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/ui/prices": {
         parameters: {
             query?: never;
@@ -412,6 +475,13 @@ export interface components {
             /** Appliances */
             appliances: string[];
         };
+        /** ApplianceOverrides */
+        ApplianceOverrides: {
+            /** Name */
+            name: string;
+            today: components["schemas"]["DayOverrides"];
+            tomorrow: components["schemas"]["DayOverrides"];
+        };
         /** ApplianceSchedule */
         ApplianceSchedule: {
             /** @description Only for today */
@@ -426,8 +496,13 @@ export interface components {
             /** Day Min Hours */
             day_min_hours: number;
             /**
+             * Forced
+             * @description Manual override per hour; None where the mode decides
+             */
+            forced: (("on" | "off") | null)[];
+            /**
              * Hours
-             * @description Scheduled on/off per hour
+             * @description Scheduled on/off per hour, manual overrides applied
              */
             hours: boolean[];
             /** Hours Per Day */
@@ -530,7 +605,25 @@ export interface components {
              * Reason
              * @enum {string}
              */
-            reason: "within_limit" | "above_limit" | "cheapest_hours" | "not_cheapest_hours" | "held_off" | "window_minimum" | "window_maximum";
+            reason: "within_limit" | "above_limit" | "cheapest_hours" | "not_cheapest_hours" | "held_off" | "window_minimum" | "window_maximum" | "forced_on" | "forced_off";
+        };
+        /** DayOverrides */
+        DayOverrides: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /**
+             * Day
+             * @enum {string}
+             */
+            day: "today" | "tomorrow";
+            /**
+             * Hours
+             * @description Forced hours, in order
+             */
+            hours: components["schemas"]["HourOverride"][];
         };
         /** GridRates */
         GridRates: {
@@ -550,6 +643,19 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** HourOverride */
+        HourOverride: {
+            /**
+             * Hour
+             * @description Position in the day's hourly price list (the clock hour except on DST days, which have 23 or 25 positions)
+             */
+            hour: number;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "on" | "off";
         };
         /** HourPrice */
         HourPrice: {
@@ -629,6 +735,15 @@ export interface components {
             /** Start */
             start: number;
         };
+        /** OverrideRequest */
+        OverrideRequest: {
+            /**
+             * State
+             * @description Force the hour on or off, or auto to clear the override
+             * @enum {string}
+             */
+            state: "on" | "off" | "auto";
+        };
         /** PowerLimitSettings */
         PowerLimitSettings: {
             /** Budget Kw */
@@ -693,6 +808,11 @@ export interface components {
              */
             night_min_hours: number;
             /**
+             * Overrides
+             * @description Draft manual overrides for the day, applied over the mode
+             */
+            overrides?: components["schemas"]["HourOverride"][];
+            /**
              * Setpoint
              * @default 0.5
              */
@@ -721,6 +841,11 @@ export interface components {
              * @enum {string}
              */
             day: "today" | "tomorrow";
+            /**
+             * Forced
+             * @description Draft manual override per hour; None where the mode decides
+             */
+            forced: (("on" | "off") | null)[];
             /** Hours */
             hours: boolean[];
             /** Published */
@@ -1038,6 +1163,106 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LogsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_overrides_api_ui_overrides__name__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplianceOverrides"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    clear_overrides_api_ui_overrides__name___day__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+                day: "today" | "tomorrow";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplianceOverrides"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_override_api_ui_overrides__name___day___hour__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+                day: "today" | "tomorrow";
+                hour: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OverrideRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplianceOverrides"];
                 };
             };
             /** @description Validation Error */

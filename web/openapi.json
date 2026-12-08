@@ -17,6 +17,27 @@
         "title": "ApplianceList",
         "type": "object"
       },
+      "ApplianceOverrides": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "today": {
+            "$ref": "#/components/schemas/DayOverrides"
+          },
+          "tomorrow": {
+            "$ref": "#/components/schemas/DayOverrides"
+          }
+        },
+        "required": [
+          "name",
+          "today",
+          "tomorrow"
+        ],
+        "title": "ApplianceOverrides",
+        "type": "object"
+      },
       "ApplianceSchedule": {
         "properties": {
           "current": {
@@ -57,8 +78,27 @@
             "title": "Day Min Hours",
             "type": "integer"
           },
+          "forced": {
+            "description": "Manual override per hour; None where the mode decides",
+            "items": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "on",
+                    "off"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Forced",
+            "type": "array"
+          },
           "hours": {
-            "description": "Scheduled on/off per hour",
+            "description": "Scheduled on/off per hour, manual overrides applied",
             "items": {
               "type": "boolean"
             },
@@ -137,6 +177,7 @@
           "night_max_hours",
           "cutoff",
           "hours",
+          "forced",
           "warnings",
           "current"
         ],
@@ -286,7 +327,9 @@
               "not_cheapest_hours",
               "held_off",
               "window_minimum",
-              "window_maximum"
+              "window_maximum",
+              "forced_on",
+              "forced_off"
             ],
             "title": "Reason",
             "type": "string"
@@ -299,6 +342,38 @@
           "next_change"
         ],
         "title": "CurrentState",
+        "type": "object"
+      },
+      "DayOverrides": {
+        "properties": {
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "day": {
+            "enum": [
+              "today",
+              "tomorrow"
+            ],
+            "title": "Day",
+            "type": "string"
+          },
+          "hours": {
+            "description": "Forced hours, in order",
+            "items": {
+              "$ref": "#/components/schemas/HourOverride"
+            },
+            "title": "Hours",
+            "type": "array"
+          }
+        },
+        "required": [
+          "day",
+          "date",
+          "hours"
+        ],
+        "title": "DayOverrides",
         "type": "object"
       },
       "GridRates": {
@@ -353,6 +428,31 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "HourOverride": {
+        "properties": {
+          "hour": {
+            "description": "Position in the day's hourly price list (the clock hour except on DST days, which have 23 or 25 positions)",
+            "maximum": 24.0,
+            "minimum": 0.0,
+            "title": "Hour",
+            "type": "integer"
+          },
+          "state": {
+            "enum": [
+              "on",
+              "off"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "hour",
+          "state"
+        ],
+        "title": "HourOverride",
         "type": "object"
       },
       "HourPrice": {
@@ -521,6 +621,25 @@
         "title": "NightWindow",
         "type": "object"
       },
+      "OverrideRequest": {
+        "properties": {
+          "state": {
+            "description": "Force the hour on or off, or auto to clear the override",
+            "enum": [
+              "on",
+              "off",
+              "auto"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "title": "OverrideRequest",
+        "type": "object"
+      },
       "PowerLimitSettings": {
         "properties": {
           "budget_kw": {
@@ -672,6 +791,14 @@
             "title": "Night Min Hours",
             "type": "integer"
           },
+          "overrides": {
+            "description": "Draft manual overrides for the day, applied over the mode",
+            "items": {
+              "$ref": "#/components/schemas/HourOverride"
+            },
+            "title": "Overrides",
+            "type": "array"
+          },
           "setpoint": {
             "default": 0.5,
             "maximum": 1.0,
@@ -718,6 +845,25 @@
             "title": "Day",
             "type": "string"
           },
+          "forced": {
+            "description": "Draft manual override per hour; None where the mode decides",
+            "items": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "on",
+                    "off"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Forced",
+            "type": "array"
+          },
           "hours": {
             "items": {
               "type": "boolean"
@@ -752,7 +898,8 @@
           "hours",
           "summary",
           "warnings",
-          "cutoff"
+          "cutoff",
+          "forced"
         ],
         "title": "PreviewResponse",
         "type": "object"
@@ -1503,6 +1650,180 @@
           }
         },
         "summary": "Logs",
+        "tags": [
+          "ui"
+        ]
+      }
+    },
+    "/api/ui/overrides/{name}": {
+      "get": {
+        "description": "The appliance's forced hours for today and tomorrow.",
+        "operationId": "read_overrides_api_ui_overrides__name__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplianceOverrides"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read Overrides",
+        "tags": [
+          "ui"
+        ]
+      }
+    },
+    "/api/ui/overrides/{name}/{day}": {
+      "delete": {
+        "description": "Clear all of the appliance's forced hours for the day.",
+        "operationId": "clear_overrides_api_ui_overrides__name___day__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "day",
+            "required": true,
+            "schema": {
+              "enum": [
+                "today",
+                "tomorrow"
+              ],
+              "title": "Day",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplianceOverrides"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Clear Overrides",
+        "tags": [
+          "ui"
+        ]
+      }
+    },
+    "/api/ui/overrides/{name}/{day}/{hour}": {
+      "put": {
+        "description": "Force one hour on or off, or clear it with `auto`.\n\nToday's current and past hours return 422. Tomorrow can be set before its\nprices are published.",
+        "operationId": "set_override_api_ui_overrides__name___day___hour__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "day",
+            "required": true,
+            "schema": {
+              "enum": [
+                "today",
+                "tomorrow"
+              ],
+              "title": "Day",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "hour",
+            "required": true,
+            "schema": {
+              "title": "Hour",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OverrideRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplianceOverrides"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Override",
         "tags": [
           "ui"
         ]

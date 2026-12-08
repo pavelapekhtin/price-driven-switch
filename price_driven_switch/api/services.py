@@ -10,6 +10,7 @@ from price_driven_switch.backend.logging_utils import (
     log_switch_decision_summary,
     structured_logger,
 )
+from price_driven_switch.backend.overrides import OverrideStore
 from price_driven_switch.backend.price_file import PriceFile
 from price_driven_switch.backend.prices import Prices
 from price_driven_switch.backend.switch_logic import (
@@ -30,6 +31,8 @@ async def price_only_switch_states(
 
     Today's total prices are loaded only when an appliance needs
     them (cheapest_hours, or day/night limits); otherwise the current offset.
+    Today's manual hour overrides (config/overrides.json) replace the mode's
+    value; power limiting runs after this.
     """
     price_dict = await PriceFile().load_prices()
     current_offset = Prices(price_dict).offset_now
@@ -37,7 +40,10 @@ async def price_only_switch_states(
     if any(needs_day_prices(a) for a in settings["Appliances"].values()):
         today_prices = Prices(price_dict, settings=settings).today_prices
     result = set_price_only_based_states(
-        settings=settings, offset_now=current_offset, today_prices=today_prices
+        settings=settings,
+        offset_now=current_offset,
+        today_prices=today_prices,
+        overrides=OverrideStore().day_all(datetime.now().date()),
     )
     # Store offset for logging context
     state.last_price_offset = current_offset
