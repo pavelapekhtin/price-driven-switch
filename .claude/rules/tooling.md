@@ -13,7 +13,7 @@ uv run ruff format            # format
 uv run cz bump --dry-run      # preview next SemVer version
 ```
 
-- Python target is **3.11** (`.python-version`); ruff `target-version = "py311"`.
+- Python target is **3.11**. `.python-version` (tracked, `3.11`) pins it; it was once gitignored, so fresh clones and worktrees silently got the newest installed CPython (3.12.8). If `uv run` still picks another interpreter, run `uv python install 3.11` and `rm -rf .venv && uv sync`. Ruff `target-version = "py311"`.
 - Config: `pyproject.toml` (ruff, commitizen), `pytest.ini` (markers `unit`/`integration`/`e2e`/`failing`). `make help` lists shortcuts.
 - CI: `.github/workflows/ci.yml` runs `uv sync --locked` → ruff check → ruff format --check → full `uv run pytest` (unit, integration, acceptance, frontend; all mock Tibber) on push/PR to `staging` and `main`; a parallel `web` job runs `npm ci` → `npm run check` → `npm test` → `npm run build` in `web/` (Node from `web/.nvmrc`) and fails if the build output contains a hostname or IP. An `openapi-drift` job regenerates `web/openapi.json` (`uv run python scripts/export_openapi.py`) and `web/src/api/schema.d.ts` (`cd web && npm run gen:api`) and fails on any git diff; after changing an `/api/ui/` model, run both and commit the result. `test-and-publish.yml` builds the Docker images on tag push.
 - A `cz bump` rewrites `project.version` but not `uv.lock`; `scripts/release.sh` re-locks into the bump commit.

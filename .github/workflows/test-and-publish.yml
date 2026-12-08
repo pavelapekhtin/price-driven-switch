@@ -53,7 +53,7 @@ jobs:
           tags: |
             pavelapekhtin/price-driven-switch:${{ env.VERSION }}
             pavelapekhtin/price-driven-switch:latest
-          file: ./price_driven_switch/Dockerfile
+          file: ./price_driven_switch/dockerfile
   docker-build-push-nginx:
     needs: docker-build-push
     if: startsWith(github.ref, 'refs/tags/')
@@ -81,4 +81,4 @@ jobs:
           tags: |
             pavelapekhtin/nginx-for-price-driven-switch:${{ env.VERSION }}
             pavelapekhtin/nginx-for-price-driven-switch:latest
-          file: ./nginx/Dockerfile
+          file: ./nginx/dockerfile
