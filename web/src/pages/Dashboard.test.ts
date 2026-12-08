@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/sv
 import { createClient, type Schemas } from "../api/client";
 import { strings } from "../strings";
 import Dashboard from "./Dashboard.svelte";
+import { axeViolations } from "../axe";
 
 const s = strings.dashboard;
 const DATE = "2026-12-08";
@@ -163,6 +164,16 @@ describe("Dashboard", () => {
     const { client } = fakeApi();
     render(Dashboard, { props: { client } });
     expect(screen.getByText(s.loading)).toBeTruthy();
+  });
+
+  it("has no axe violations once loaded, on today and tomorrow", async () => {
+    const { client } = fakeApi();
+    const { container } = render(Dashboard, { props: { client } });
+    await loaded();
+    await screen.findAllByText("Heater");
+    expect(await axeViolations(container)).toEqual([]);
+    await fireEvent.click(screen.getByRole("tab", { name: s.chart.tomorrow }));
+    expect(await axeViolations(container)).toEqual([]);
   });
 
   it("shows the total price now, its tier and the hours that are cheaper", async () => {

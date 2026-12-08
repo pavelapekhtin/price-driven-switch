@@ -1,8 +1,12 @@
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/svelte";
 import { createClient, type Schemas } from "../api/client";
 import { strings } from "../strings";
 import Status from "./Status.svelte";
+import { axeViolations } from "../axe";
 
 const s = strings.status;
 const iso = (h: number, m = 0) => new Date(2026, 11, 8, h, m).toISOString();
@@ -82,6 +86,22 @@ function fakeClient(fail = false) {
 
 describe("Status page", () => {
   afterEach(() => cleanup());
+
+  // jsdom has no layout, so the 44px target is checked in the component's CSS:
+  // the appliance link is the row's tap target, not just its text.
+  it("gives the appliance links a 44px tap target", () => {
+    const source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "Status.svelte"), "utf8");
+    const rule = /\.appliances a \{([^}]*)\}/.exec(source)?.[1] ?? "";
+    expect(rule).toContain("min-height: var(--hit)");
+  });
+
+  it("has no axe violations once loaded", async () => {
+    const { client } = fakeClient();
+    const { container } = render(Status, { client });
+    const states = screen.getByRole("region", { name: s.appliances.title });
+    await within(states).findByText(strings.ui.pill.held);
+    expect(await axeViolations(container)).toEqual([]);
+  });
 
   it("shows connections, power, appliance states and logs", async () => {
     const { client } = fakeClient();

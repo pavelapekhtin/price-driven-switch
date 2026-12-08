@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { tick } from "svelte";
 import App from "./App.svelte";
+import { axeViolations } from "./axe";
 import { strings } from "./strings";
 
 describe("App shell", () => {
@@ -33,6 +34,11 @@ describe("App shell", () => {
     expect(
       screen.getByRole("radiogroup", { name: strings.dashboard.source.label }),
     ).toBeTruthy();
+  });
+
+  it("has no axe violations in the shell (nav, theme button, page heading)", async () => {
+    const { container } = render(App);
+    expect(await axeViolations(container)).toEqual([]);
   });
 
   it("marks the current page link", () => {

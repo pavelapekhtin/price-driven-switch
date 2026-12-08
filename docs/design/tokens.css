@@ -25,7 +25,7 @@
   /* Appliance state */
   --on: #17785a;
   --onink: #ffffff; /* text on --on */
-  --offl: #9da2ab; /* off line, outlines of controls */
+  --offl: #82878f; /* off line, outlines of controls; 3:1 or better on --bg, --card, --z2 */
 
   /* Hour columns: alternating tint per hour, stronger tint for night */
   --z1: #ffffff;

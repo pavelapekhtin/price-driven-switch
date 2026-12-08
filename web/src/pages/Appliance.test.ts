@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/sv
 import { createClient } from "../api/client";
 import { strings } from "../strings";
 import Appliance from "./Appliance.svelte";
+import { axeViolations } from "../axe";
 
 beforeEach(() => {
   // 10:30 on the fixture day: hours up to 10 are past or current.
@@ -161,6 +162,13 @@ const props = (client: ReturnType<typeof server>["client"], name = "Boiler") => 
 });
 
 describe("Appliance page", () => {
+  it("has no axe violations once loaded", async () => {
+    const { client } = server();
+    const { container } = render(Appliance, { props: props(client) });
+    await screen.findByText(s.state.onUntil("17:00"));
+    expect(await axeViolations(container)).toEqual([]);
+  });
+
   it("shows the state, the mode and the server's cutoff and summary", async () => {
     const { client } = server();
     render(Appliance, { props: props(client) });
