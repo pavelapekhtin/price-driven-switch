@@ -38,6 +38,13 @@ Single package `price_driven_switch/`.
 | `nginx/` | Reverse proxy image (port 80). |
 | `tests/` | `unit/`, `integration/`, `acceptance/`, `frontend/`; fixtures in `tests/fixtures/`. |
 
+Outside the package:
+
+| Path | Holds |
+|---|---|
+| `web/` | New frontend (replaces Streamlit at the PDS-034 cutover): Svelte 5 (runes only) + Vite SPA in TypeScript, npm, Node 22 (`web/.nvmrc`). `src/App.svelte` shell with a hash router (`router.ts`: `#/`, `#/settings`, `#/status`, `#/appliance/<name>`); `theme.ts` (system / light / dark, stored under `pds-theme`); `strings.ts` holds every UI string; `styles/tokens.css` is a copy of `docs/design/tokens.css` (a test keeps them equal); `api/client.ts` typed client over relative `/api/ui/`, types in `api/schema.d.ts` generated from `web/openapi.json`. Vitest tests sit next to the code (`*.test.ts`). Dev server proxies `/api` to `:8080`. |
+| `scripts/export_openapi.py` | Dumps the FastAPI OpenAPI schema to `web/openapi.json`; rerun it and `npm run gen:api` after changing an `/api/ui/` model. |
+
 ## Commands
 
 ```bash
@@ -46,6 +53,14 @@ uv run pytest -m unit        # unit tests
 uv run ruff check && uv run ruff format --check
 uv run cz bump --dry-run     # preview next version
 make help                    # the same, as targets
+
+# web/ (Node 22, npm; run inside web/)
+npm ci                       # install from package-lock.json
+npm run dev                  # Vite dev server, proxies /api to :8080
+npm run check                # svelte-check (types)
+npm test                     # Vitest
+npm run build                # static build into web/dist
+uv run python scripts/export_openapi.py && npm run gen:api   # refresh API types
 ```
 
 ## Release and deploy

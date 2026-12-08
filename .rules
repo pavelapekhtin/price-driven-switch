@@ -12,6 +12,7 @@ Core rules:
 - Follow [.claude/rules/tooling.md](./.claude/rules/tooling.md) for tooling and workflow.
 
 Quick operating constraints:
+- The new frontend lives in `web/` (Svelte 5 runes + Vite + TypeScript, npm, Node 22). Use `npm ci` / `npm run check` / `npm test` / `npm run build` there; `package-lock.json` is authoritative. Runes only (no `$:`, no `export let`); every UI string goes in `web/src/strings.ts`; API URLs stay relative (`/api/ui/`). Do not add a `src/lib/` folder — the root `.gitignore` ignores `lib/`. Streamlit (`price_driven_switch/frontend/`) stays until the cutover.
 - Python target is `3.11` (`requires-python = ">=3.11,<4.0"`, `.python-version` = 3.11.10). No 3.12+ syntax.
 - Use `uv` for everything (`uv sync`, `uv run ...`). `uv.lock` is authoritative. No poetry, no bare `pip`.
 - Use `pytest` for tests and `ruff` for lint/format (`uv run ruff check`, `uv run ruff format`).

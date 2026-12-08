@@ -1,0 +1,56 @@
+// A small hash router: #/, #/settings, #/status, #/appliance/<name>.
+// Hash routing needs no server-side fallback, so the built files can be served
+// as static assets from any path.
+
+export type Route =
+  | { name: "dashboard" }
+  | { name: "settings" }
+  | { name: "status" }
+  | { name: "appliance"; params: { name: string } }
+  | { name: "not-found"; path: string };
+
+export type TopLevel = "dashboard" | "settings" | "status";
+
+export function parseHash(hash: string): Route {
+  const path = "/" + hash.replace(/^#?\/?/, "").replace(/\/+$/, "");
+  if (path === "/") return { name: "dashboard" };
+  if (path === "/settings") return { name: "settings" };
+  if (path === "/status") return { name: "status" };
+  const appliance = /^\/appliance\/([^/]+)$/.exec(path);
+  if (appliance) {
+    try {
+      return {
+        name: "appliance",
+        params: { name: decodeURIComponent(appliance[1]) },
+      };
+    } catch {
+      // A malformed escape falls through to not-found.
+    }
+  }
+  return { name: "not-found", path };
+}
+
+export function href(route: Exclude<Route, { name: "not-found" }>): string {
+  switch (route.name) {
+    case "dashboard":
+      return "#/";
+    case "appliance":
+      return `#/appliance/${encodeURIComponent(route.params.name)}`;
+    default:
+      return `#/${route.name}`;
+  }
+}
+
+/** The top-level section a route belongs to, for highlighting the nav. */
+export function section(route: Route): TopLevel | null {
+  switch (route.name) {
+    case "dashboard":
+    case "settings":
+    case "status":
+      return route.name;
+    case "appliance":
+      return "settings";
+    default:
+      return null;
+  }
+}

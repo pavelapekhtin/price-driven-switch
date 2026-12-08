@@ -29,3 +29,37 @@ jobs:
 
       - name: Tests (unit, integration, acceptance; Tibber mocked)
         run: uv run pytest
+
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: web/.nvmrc
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type check (svelte-check)
+        run: npm run check
+
+      - name: Unit tests (Vitest)
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+      - name: No hostnames in the build output
+        run: |
+          if grep -rEn "localhost|127\.0\.0\.1|0\.0\.0\.0|192\.168\.|10\.[0-9]+\.[0-9]+\.[0-9]+" dist; then
+            echo "::error::build output contains a hostname or IP"
+            exit 1
+          fi
