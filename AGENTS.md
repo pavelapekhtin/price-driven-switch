@@ -32,6 +32,7 @@ Single package `price_driven_switch/`.
 | `backend/scheduler.py` | Pure cheapest-hours scheduler: N hours of one calendar day, spread as a max-gap limit, solved exactly by DP; preview summary numbers. |
 | `backend/tibber_connection.py` | Tibber REST + realtime subscription (`TibberRealtimeConnection`). |
 | `backend/grid_rent.py` | Grid-rent (nettleie) cost on top of spot price. |
+| `backend/day_hours.py` | Hours of a local day as Tibber lists them (23/25 on DST days): `hour_index` is the current hour's position in the day's price list, never `datetime.now().hour`; zone from `Settings.Timezone`. |
 | `backend/logging_utils.py` | Structured switch-decision logging. |
 | `frontend/` | Streamlit UI (`:8501`): `1_📊_Dashboard.py`, `pages/` Settings and Status, helpers in `st_functions.py`. |
 | `config/supervisord.conf` | Runs uvicorn and streamlit in one container. |
