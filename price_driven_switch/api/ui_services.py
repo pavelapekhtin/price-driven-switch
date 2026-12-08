@@ -337,8 +337,12 @@ def grid_rent_out(grid: dict[str, Any]) -> s.GridRentSettings:
 
 
 def power_limit_out(settings: dict[str, Any]) -> s.PowerLimitSettings:
-    budget = float(_settings_section(settings).get("MaxPower", 0.0))
-    return s.PowerLimitSettings(enabled=budget > 0, budget_kw=budget)
+    section = _settings_section(settings)
+    active = float(section.get("MaxPower", 0.0))
+    if active > 0:
+        return s.PowerLimitSettings(enabled=True, budget_kw=active)
+    remembered = float(section.get("PowerBudget", 0.0))
+    return s.PowerLimitSettings(enabled=False, budget_kw=remembered)
 
 
 def price_settings_out(settings: dict[str, Any]) -> s.PriceSettings:
@@ -439,10 +443,16 @@ def remove_appliance(name: str) -> None:
 
 
 def set_power_limit(limit: s.PowerLimitSettings) -> s.PowerLimitSettings:
-    """MaxPower 0 is how settings.toml spells "limiting off"."""
+    """MaxPower 0 is how settings.toml spells "limiting off".
+
+    The budget is always kept in PowerBudget, so disabling keeps it for the next
+    enable. A disable with budget_kw 0 leaves the remembered budget alone.
+    """
 
     def mutate(data: dict[str, Any]) -> None:
         data["Settings"]["MaxPower"] = limit.budget_kw if limit.enabled else 0.0
+        if limit.budget_kw > 0:
+            data["Settings"]["PowerBudget"] = limit.budget_kw
 
     return power_limit_out(update_settings(mutate))
 

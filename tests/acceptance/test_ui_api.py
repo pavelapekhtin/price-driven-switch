@@ -481,12 +481,31 @@ def test_power_limit_write(client: TestClient, settings_dir: Path) -> None:
     response = client.put(
         "/api/ui/settings/power-limit", json={"enabled": False, "budget_kw": 6.5}
     )
-    # MaxPower 0 is how settings.toml spells "limiting off".
-    assert response.json() == {"enabled": False, "budget_kw": 0.0}
-    assert saved_settings(settings_dir)["Settings"]["MaxPower"] == 0.0
+    # MaxPower 0 is how settings.toml spells "limiting off"; the budget is kept
+    # in PowerBudget so re-enabling does not need it typed again (PDS-068).
+    assert response.json() == {"enabled": False, "budget_kw": 6.5}
+    saved = saved_settings(settings_dir)["Settings"]
+    assert saved["MaxPower"] == 0.0
+    assert saved["PowerBudget"] == 6.5
+    body = get_json(client, "/api/ui/settings")
+    assert body["power_limit"] == {"enabled": False, "budget_kw": 6.5}
 
     bad = {"enabled": True, "budget_kw": 0}
     assert client.put("/api/ui/settings/power-limit", json=bad).status_code == 422
+
+
+def test_power_limit_off_in_file_without_power_budget(
+    client: TestClient, settings_dir: Path
+) -> None:
+    legacy = saved_settings(settings_dir)
+    legacy["Settings"]["MaxPower"] = 0.0
+    assert "PowerBudget" not in legacy["Settings"]
+    path = settings_dir / "price_driven_switch" / "config" / "settings.toml"
+    with open(path, "w", encoding="utf-8") as file:
+        toml.dump(legacy, file)
+
+    body = get_json(client, "/api/ui/settings")
+    assert body["power_limit"] == {"enabled": False, "budget_kw": 0.0}
 
 
 def test_price_settings_write(client: TestClient, settings_dir: Path) -> None:

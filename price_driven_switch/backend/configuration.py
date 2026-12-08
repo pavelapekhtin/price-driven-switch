@@ -216,7 +216,10 @@ class GridRentConfig(BaseModel):
 
 
 class Settings(BaseModel):
+    # MaxPower is the active limit (0 = limiting off). PowerBudget remembers the
+    # last budget so turning limiting off and on again keeps it (PDS-068).
     MaxPower: float = Field(..., ge=0)
+    PowerBudget: float = Field(default=0.0, ge=0)
     Timezone: str
     IncludeGridRent: bool = True
     GridRent: GridRentConfig = Field(

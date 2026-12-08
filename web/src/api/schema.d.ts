@@ -216,6 +216,8 @@ export interface paths {
         /**
          * Set Power Limit
          * @description Enable with a budget in kW, or disable (stored as MaxPower 0).
+         *
+         *     The budget is remembered while limiting is off and read back as budget_kw.
          */
         put: operations["set_power_limit_api_ui_settings_power_limit_put"];
         post?: never;

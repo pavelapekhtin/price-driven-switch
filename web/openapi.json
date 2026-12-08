@@ -1698,7 +1698,7 @@
     },
     "/api/ui/settings/power-limit": {
       "put": {
-        "description": "Enable with a budget in kW, or disable (stored as MaxPower 0).",
+        "description": "Enable with a budget in kW, or disable (stored as MaxPower 0).\n\nThe budget is remembered while limiting is off and read back as budget_kw.",
         "operationId": "set_power_limit_api_ui_settings_power_limit_put",
         "requestBody": {
           "content": {
