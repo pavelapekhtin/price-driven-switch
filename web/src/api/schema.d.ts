@@ -255,6 +255,9 @@ export interface paths {
         /**
          * Replace Token
          * @description Store a new token after Tibber accepts it; rejected tokens are not saved.
+         *
+         *     Price fetches read the stored token per call; the realtime subscription is
+         *     restarted with it, so no service restart is needed.
          */
         put: operations["replace_token_api_ui_settings_tibber_token_put"];
         post?: never;
@@ -863,7 +866,7 @@ export interface components {
         TokenReplaceResult: {
             /**
              * Restart Required
-             * @description The running service keeps the old token until restarted
+             * @description Whether the service must restart to use the new token; always false now that the token is applied live
              */
             restart_required: boolean;
             /** Token Configured */

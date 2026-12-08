@@ -11,10 +11,11 @@ TOMORROW_REFRESH_TIME = dt.time(13, 20)
 class PriceFile:
     def __init__(
         self,
-        tibber_connection: TibberConnection = TibberConnection(),  # noqa: B008
+        tibber_connection: TibberConnection | None = None,
         path: str = "price_driven_switch/config/prices.json",
     ) -> None:
-        self.tibber_connection = tibber_connection
+        # The default connection reads the stored token on every fetch.
+        self.tibber_connection = tibber_connection or TibberConnection()
         self.path = path
 
     async def load_prices(self) -> dict:

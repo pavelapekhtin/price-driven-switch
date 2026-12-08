@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 import pandas as pd
+from loguru import logger
 
 from price_driven_switch.backend.tibber_connection import TibberRealtimeConnection
 
@@ -46,3 +47,25 @@ class AppState:
     # Shown on the UI status screen (/api/ui/status).
     last_decision_at: datetime | None = None
     last_limiting_event: LimitingEvent | None = None
+
+    def start_realtime(self) -> None:
+        """Open a realtime subscription with the stored token (needs a loop)."""
+        self.tibber = TibberRealtimeConnection()
+        self.task = asyncio.create_task(self.tibber.subscribe_to_realtime_data())
+
+    async def restart_realtime(self) -> None:
+        """Replace the subscription, e.g. after the token changed.
+
+        A failing close of the old connection is logged, not raised: the new
+        token is already stored and the new subscription must still start.
+        """
+        old, old_task = self.tibber, self.task
+        if old_task is not None and not old_task.done():
+            old_task.cancel()
+        if old is not None:
+            try:
+                await old.close()
+            except Exception as error:
+                logger.warning(f"Closing the old Tibber subscription failed: {error}")
+        self.start_realtime()
+        logger.info("Restarted the Tibber realtime subscription")
