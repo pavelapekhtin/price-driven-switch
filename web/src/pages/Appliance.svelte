@@ -1,8 +1,8 @@
 <script lang="ts">
   // Appliance settings (#/appliance/<name>): how one appliance decides when to
   // run, with a server-computed preview. Every change saves automatically.
-  // Manual hour overrides (PDS-052) are not built in the backend yet, so the
-  // preview chart is read-only.
+  // Manual hour overrides (PDS-052): tap an hour in the preview, then Auto,
+  // Force on or Force off; each choice is stored on the server right away.
   import { api as defaultApi, ApiError, type ApiClient, type Schemas } from "../api/client";
   import Banner from "../components/ui/Banner.svelte";
   import HourChart from "../components/ui/HourChart.svelte";
@@ -26,6 +26,15 @@
     type Window,
   } from "../domain/applianceDraft";
   import { currentHourIndex } from "../domain/currentHour";
+  import { hourName } from "../domain/hourLabel";
+  import {
+    canOverride,
+    choiceOf,
+    forcedRow,
+    overrideText,
+    type Choice,
+    type HourOverride,
+  } from "../domain/overrides";
   import { strings } from "../strings";
 
   let {
@@ -52,6 +61,9 @@
   let save: { state: "idle" | "saving" | "saved" } | { state: "failed"; detail: string } = $state({
     state: "idle",
   });
+  let overrides: Record<Day, HourOverride[]> = $state({ today: [], tomorrow: [] });
+  let selected: number | null = $state(null);
+  let overrideError: string | null = $state(null);
 
   const desktopQuery =
     typeof window !== "undefined" && window.matchMedia ? window.matchMedia("(min-width: 768px)") : null;
@@ -75,6 +87,10 @@
       }
       draft = found;
       status = "ready";
+      client
+        .get("/api/ui/overrides/{name}", { path: { name } })
+        .then(applyOverrides)
+        .catch(() => {});
       const schedule = await client.get("/api/ui/schedule", { query: { day: "today" } });
       current = schedule.appliances.find((a) => a.name === name)?.current ?? null;
     } catch {
@@ -101,7 +117,7 @@
   let previewSeq = 0;
   $effect(() => {
     if (!draft) return;
-    const body = previewRequest(draft, day);
+    const body = previewRequest(draft, day, overrides[day]);
     const seq = ++previewSeq;
     const timer = setTimeout(async () => {
       try {
@@ -142,6 +158,39 @@
       save = { state: "failed", detail };
     }
   }
+
+  function applyOverrides(result: Schemas["ApplianceOverrides"]) {
+    overrides = { today: result.today.hours, tomorrow: result.tomorrow.hours };
+  }
+
+  async function changeOverride(shown: Day, hour: number, state: Choice) {
+    overrideError = null;
+    try {
+      applyOverrides(
+        await client.put("/api/ui/overrides/{name}/{day}/{hour}", {
+          path: { name, day: shown, hour },
+          body: { state },
+        }),
+      );
+    } catch (error) {
+      overrideError = s.manual.failed(error instanceof ApiError ? error.message : String(error));
+    }
+  }
+
+  async function clearOverrides(shown: Day) {
+    overrideError = null;
+    try {
+      applyOverrides(await client.delete("/api/ui/overrides/{name}/{day}", { path: { name, day: shown } }));
+    } catch (error) {
+      overrideError = s.manual.failed(error instanceof ApiError ? error.message : String(error));
+    }
+  }
+
+  const manualOptions: { value: Choice; label: string }[] = [
+    { value: "auto", label: s.manual.auto },
+    { value: "on", label: s.manual.forceOn },
+    { value: "off", label: s.manual.forceOff },
+  ];
 
   const modeOptions: { value: Mode; label: string }[] = [
     { value: "price_limit", label: s.decide.priceLimit },
@@ -277,7 +326,15 @@
     <section aria-labelledby="preview-heading">
       <div class="preview-head">
         <h2 id="preview-heading">{day === "today" ? s.preview.heading : s.preview.headingTomorrow}</h2>
-        <TabSwitch label={s.preview.day} tabs={dayTabs} value={day} onchange={(d) => (day = d)} />
+        <TabSwitch
+          label={s.preview.day}
+          tabs={dayTabs}
+          value={day}
+          onchange={(d) => {
+            day = d;
+            selected = null;
+          }}
+        />
       </div>
       {#if previewFailed}
         <Banner title={s.preview.error} />
@@ -291,11 +348,54 @@
         <HourChart
           totals={shownPrices.hours.map((h) => h.total)}
           night={shownPrices.hours.map((h) => h.night)}
-          appliances={[{ name: a.name, hours: preview.hours }]}
+          appliances={[{ name: a.name, hours: preview.hours, forced: forcedRow(overrides[day], preview.hours.length) }]}
           now={nowHour}
+          {selected}
+          onselect={(h) => (selected = selected === h ? null : h)}
+          hint={s.manual.hint}
           layout={desktop ? "desktop" : "phone"}
           windows={windowLabels(shownPrices.hours)}
         />
+        {#if selected !== null}
+          {@const hour = selected}
+          <div class="manual">
+            <h3>{s.manual.heading(hourName(hour))}</h3>
+            {#if canOverride(day, hour, nowHour)}
+              <SegmentedControl
+                label={s.manual.label}
+                options={manualOptions}
+                value={choiceOf(overrides[day], hour)}
+                onchange={(state) => changeOverride(day, hour, state)}
+              />
+              <p class="help">{s.manual.powerNote}</p>
+            {:else}
+              <p class="help">{s.manual.past}</p>
+            {/if}
+          </div>
+        {/if}
+        {#if overrideError}<p class="failed" role="alert">{overrideError}</p>{/if}
+        {#if overrides[day].length}
+          <div class="manual">
+            <h3>{s.manual.listHeading}</h3>
+            <ul class="forced">
+              {#each overrides[day] as o (o.hour)}
+                <li>
+                  <span class="key" class:forced-on={o.state === "on"} class:forced-off={o.state === "off"} aria-hidden="true"></span>
+                  <span>{overrideText(o)}</span>
+                  {#if canOverride(day, o.hour, nowHour)}
+                    <button
+                      type="button"
+                      class="link"
+                      aria-label={s.manual.clearHour(hourName(o.hour))}
+                      onclick={() => changeOverride(day, o.hour, "auto")}>{s.manual.clear}</button
+                    >
+                  {/if}
+                </li>
+              {/each}
+            </ul>
+            <button type="button" class="link" onclick={() => clearOverrides(day)}>{s.manual.clearAll}</button>
+          </div>
+        {/if}
       {:else}
         <Skeleton height="200px" label={strings.ui.loading} />
       {/if}
@@ -417,6 +517,62 @@
   .appliance :global(p.summary) {
     color: var(--ink);
     font-variant-numeric: tabular-nums;
+  }
+
+  .manual {
+    display: grid;
+    gap: 8px;
+  }
+
+  h3 {
+    margin: 0;
+    font-size: 1rem;
+  }
+
+  .forced {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 4px;
+  }
+
+  .forced li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: var(--hit);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* The same marks as the chart: forced on is a ring, forced off a dashed box. */
+  .key {
+    width: 22px;
+    height: 14px;
+    flex: none;
+  }
+
+  .key.forced-on {
+    border: 2px solid var(--ink);
+    border-radius: 4px;
+    background: var(--on);
+  }
+
+  .key.forced-off {
+    border: 2px dashed var(--ink);
+    border-radius: 2px;
+  }
+
+  .link {
+    min-height: var(--hit);
+    padding: 0 8px;
+    border: 0;
+    background: none;
+    color: var(--ink);
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+    justify-self: start;
   }
 
   @media (min-width: 768px) {

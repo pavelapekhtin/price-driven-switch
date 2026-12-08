@@ -59,6 +59,7 @@ function appliance(
     night_max_hours: null,
     warnings: [],
     hours: Array.from({ length: 24 }, (_, h) => h < 12),
+    forced: Array(24).fill(null),
     current: { on, price_on: on || reason === "held_off", reason, next_change: `${DATE}T17:00:00` },
   };
 }
