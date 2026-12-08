@@ -194,18 +194,36 @@ describe("Settings page", () => {
     expect(calls("PUT /api/ui/settings/price")).toHaveLength(0);
   });
 
-  it("shows the flat base tariff as the earliest period, locked once a later one has started", async () => {
+  it("shows the flat base tariff as the earliest period, with rates editable once a later one has started", async () => {
     setup({}, settingsFixture(), "2027-02-01");
     await loaded();
     const base = screen.getByRole("group", { name: new RegExp(s.gridRent.base) });
     expect(within(base).getByText(/Before 2027-01-01/)).toBeTruthy();
     expect(within(base).getByText(s.gridRent.pastNote)).toBeTruthy();
     for (const input of within(base).getAllByRole("spinbutton")) {
-      expect((input as HTMLInputElement).disabled).toBe(true);
+      expect((input as HTMLInputElement).disabled).toBe(false);
     }
     const current = screen.getByRole("group", { name: /From 2027-01-01/ });
     expect((within(current).getByLabelText(s.gridRent.validFrom) as HTMLInputElement).disabled).toBe(true);
     expect(within(current).getAllByRole("spinbutton").every((i) => !(i as HTMLInputElement).disabled)).toBe(true);
+  });
+
+  it("lets the rates of a past period be edited and saved, but locks its dates and night hours", async () => {
+    const data = settingsFixture();
+    data.grid_rent.periods.push({ ...structuredClone(data.grid_rent.periods[0]), valid_from: "2027-06-01" });
+    const { calls } = setup({}, data, "2027-07-01");
+    await loaded();
+    const past = screen.getByRole("group", { name: /From 2027-01-01/ });
+    expect(within(past).getByText(s.gridRent.pastNote)).toBeTruthy();
+    expect((within(past).getByLabelText(s.gridRent.validFrom) as HTMLInputElement).disabled).toBe(true);
+    expect((within(past).getByLabelText(s.gridRent.nightStart) as HTMLInputElement).disabled).toBe(true);
+    expect((within(past).getByLabelText(s.gridRent.nightEnd) as HTMLInputElement).disabled).toBe(true);
+    expect(within(past).queryByRole("button", { name: /Remove/ })).toBeNull();
+    const day = within(past).getAllByLabelText(s.gridRent.day)[0] as HTMLInputElement;
+    expect(day.disabled).toBe(false);
+    await fireEvent.input(day, { target: { value: "61" } });
+    await waitFor(() => expect(calls("PUT /api/ui/settings/grid-rent")).toHaveLength(1));
+    expect(calls("PUT /api/ui/settings/grid-rent")[0].periods[0].jan_mar.day).toBe(61);
   });
 
   it("edits the base tariff when there are no periods", async () => {
