@@ -24,6 +24,16 @@ describe("parseHash", () => {
     });
   });
 
+  it("parses the dev component gallery with an optional theme", () => {
+    expect(parseHash("#/dev/components")).toEqual({ name: "dev", theme: null });
+    expect(parseHash("#/dev/components/dark")).toEqual({ name: "dev", theme: "dark" });
+    expect(parseHash("#/dev/components/light")).toEqual({ name: "dev", theme: "light" });
+    expect(parseHash("#/dev/components/blue")).toEqual({
+      name: "not-found",
+      path: "/dev/components/blue",
+    });
+  });
+
   it("reports unknown paths as not found", () => {
     expect(parseHash("#/nope")).toEqual({ name: "not-found", path: "/nope" });
   });

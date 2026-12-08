@@ -22,8 +22,11 @@
     return () => window.removeEventListener("hashchange", onHashChange);
   });
 
+  // A framed dev gallery (#/dev/components/dark) shows its own theme.
+  const framedTheme = $derived(route.name === "dev" ? route.theme : null);
+
   $effect(() => {
-    applyTheme(document.documentElement, theme);
+    applyTheme(document.documentElement, framedTheme ?? theme);
   });
 
   function cycleTheme() {
@@ -34,17 +37,28 @@
   const title = $derived(
     route.name === "appliance"
       ? route.params.name
-      : route.name === "not-found"
-        ? strings.pages.notFound
+      : route.name === "dev" && import.meta.env.DEV
+        ? strings.dev.gallery
+        : route.name === "not-found" || route.name === "dev"
+          ? strings.pages.notFound
         : strings.pages[route.name],
   );
 </script>
 
+{#if import.meta.env.DEV && route.name === "dev" && route.theme}
+  {#await import("./dev/Gallery.svelte") then gallery}
+    <gallery.default theme={route.theme} />
+  {/await}
+{:else}
 <div class="shell">
   <Nav current={section(route)} isHome={route.name === "dashboard"} {theme} onThemeToggle={cycleTheme} />
   <main>
     <Page {title}>
-      {#if route.name === "not-found"}
+      {#if import.meta.env.DEV && route.name === "dev"}
+        {#await import("./dev/Gallery.svelte") then gallery}
+          <gallery.default theme={null} />
+        {/await}
+      {:else if route.name === "not-found" || route.name === "dev"}
         <p>{strings.notFoundBody}</p>
       {:else}
         <p>{strings.placeholder}</p>
@@ -52,6 +66,7 @@
     </Page>
   </main>
 </div>
+{/if}
 
 <style>
   .shell {

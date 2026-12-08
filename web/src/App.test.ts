@@ -64,6 +64,27 @@ describe("App shell", () => {
     ).toBeTruthy();
   });
 
+  it("shows the dev gallery in both themes side by side", async () => {
+    window.location.hash = "#/dev/components";
+    render(App);
+    const frames = await screen.findAllByTitle(/Component gallery/);
+    expect(frames.map((f) => f.getAttribute("src"))).toEqual([
+      "#/dev/components/light",
+      "#/dev/components/dark",
+    ]);
+  });
+
+  it("renders a framed gallery in its own theme without the nav", async () => {
+    window.location.hash = "#/dev/components/dark";
+    render(App);
+    expect(
+      await screen.findByRole("heading", { level: 1, name: /Component gallery/ }),
+    ).toBeTruthy();
+    expect(screen.queryByRole("navigation")).toBeNull();
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(screen.getAllByRole("radiogroup").length).toBeGreaterThan(0);
+  });
+
   it("toggles and persists the theme", async () => {
     render(App);
     const button = screen.getByRole("button", { name: /theme/i });

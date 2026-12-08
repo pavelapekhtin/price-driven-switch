@@ -7,6 +7,8 @@ export type Route =
   | { name: "settings" }
   | { name: "status" }
   | { name: "appliance"; params: { name: string } }
+  // Dev-only component gallery; App renders it only in `vite` dev builds.
+  | { name: "dev"; theme: "light" | "dark" | null }
   | { name: "not-found"; path: string };
 
 export type TopLevel = "dashboard" | "settings" | "status";
@@ -16,6 +18,8 @@ export function parseHash(hash: string): Route {
   if (path === "/") return { name: "dashboard" };
   if (path === "/settings") return { name: "settings" };
   if (path === "/status") return { name: "status" };
+  const dev = /^\/dev\/components(?:\/(light|dark))?$/.exec(path);
+  if (dev) return { name: "dev", theme: (dev[1] as "light" | "dark") ?? null };
   const appliance = /^\/appliance\/([^/]+)$/.exec(path);
   if (appliance) {
     try {
@@ -30,7 +34,7 @@ export function parseHash(hash: string): Route {
   return { name: "not-found", path };
 }
 
-export function href(route: Exclude<Route, { name: "not-found" }>): string {
+export function href(route: Exclude<Route, { name: "not-found" | "dev" }>): string {
   switch (route.name) {
     case "dashboard":
       return "#/";
