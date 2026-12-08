@@ -1,0 +1,102 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
+import HourChart from "./HourChart.svelte";
+
+const totals = Array.from({ length: 24 }, (_, h) => 50 + h * 5);
+const night = Array.from({ length: 24 }, (_, h) => h < 8 || h >= 20);
+const heater = {
+  name: "Heater",
+  hours: Array.from({ length: 24 }, (_, h) => h >= 2 && h < 6),
+  forced: Array.from({ length: 24 }, (_, h) => (h === 3 ? "on" : h === 10 ? "off" : null)),
+};
+
+const base = {
+  totals,
+  night,
+  appliances: [heater],
+  windows: { day: "Day · 45 øre", night: "Night · 30 øre" },
+};
+
+describe("HourChart", () => {
+  afterEach(cleanup);
+
+  it("renders 24 hour buttons with spoken labels when hours are selectable", () => {
+    render(HourChart, { props: { ...base, onselect: () => {} } });
+    const buttons = screen.getAllByRole("button");
+    expect(buttons).toHaveLength(24);
+    expect(
+      screen.getByRole("button", { name: "14:00, 120 øre per kWh, normal, off" }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "03:00, 65 øre per kWh, cheap, forced on" }),
+    ).toBeTruthy();
+  });
+
+  it("calls onselect with the hour and marks the selected one pressed", async () => {
+    const onselect = vi.fn();
+    render(HourChart, { props: { ...base, onselect, selected: 5 } });
+    const buttons = screen.getAllByRole("button");
+    await fireEvent.click(buttons[14]);
+    expect(onselect).toHaveBeenCalledWith(14);
+    expect(buttons[5].getAttribute("aria-pressed")).toBe("true");
+    expect(buttons[6].getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("renders no buttons when hours are not selectable", () => {
+    render(HourChart, { props: base });
+    expect(screen.queryAllByRole("button")).toHaveLength(0);
+    expect(screen.getAllByRole("img")).toHaveLength(24);
+  });
+
+  it("shows the now marker only on the current hour", () => {
+    const { container } = render(HourChart, { props: { ...base, now: 14 } });
+    expect(screen.getAllByText("Now")).toHaveLength(1);
+    expect(container.querySelectorAll(".col.now")).toHaveLength(1);
+    expect(
+      screen.getByRole("img", { name: /^14:00, .*, now$/ }),
+    ).toBeTruthy();
+  });
+
+  it("joins on-hours into one bar per run and draws off runs as lines", () => {
+    const { container } = render(HourChart, { props: base });
+    expect(container.querySelectorAll(".run.on")).toHaveLength(1);
+    expect(container.querySelectorAll(".run.off")).toHaveLength(2);
+    expect(container.querySelectorAll(".mark.forced-on")).toHaveLength(1);
+    expect(container.querySelectorAll(".mark.forced-off")).toHaveLength(1);
+  });
+
+  it("names the day and night windows in the strip", () => {
+    render(HourChart, { props: base });
+    expect(screen.getAllByText("Night · 30 øre")).toHaveLength(2);
+    expect(screen.getAllByText("Day · 45 øre")).toHaveLength(1);
+  });
+
+  it("colours bars by tier through classes", () => {
+    const { container } = render(HourChart, { props: base });
+    expect(container.querySelectorAll(".bar.cheap")).toHaveLength(8);
+    expect(container.querySelectorAll(".bar.normal")).toHaveLength(8);
+    expect(container.querySelectorAll(".bar.expensive")).toHaveLength(8);
+  });
+
+  it("shows price numbers and a name column with links on desktop", () => {
+    render(HourChart, {
+      props: {
+        ...base,
+        layout: "desktop",
+        appliances: [{ ...heater, href: "#/appliance/Heater", limit: "≤ 90 øre" }],
+      },
+    });
+    expect(screen.getByText("165")).toBeTruthy();
+    const link = screen.getByRole("link", { name: /Heater/ });
+    expect(link.getAttribute("href")).toBe("#/appliance/Heater");
+    expect(screen.getByText("≤ 90 øre")).toBeTruthy();
+  });
+
+  it("labels the axis every 6 hours on phone and every 3 on desktop", () => {
+    const phone = render(HourChart, { props: base });
+    expect(phone.container.querySelectorAll(".axis span")).toHaveLength(4);
+    cleanup();
+    const desk = render(HourChart, { props: { ...base, layout: "desktop" } });
+    expect(desk.container.querySelectorAll(".axis span")).toHaveLength(8);
+  });
+});
