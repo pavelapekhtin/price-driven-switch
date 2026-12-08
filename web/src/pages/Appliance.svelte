@@ -25,6 +25,7 @@
     type Mode,
     type Window,
   } from "../domain/applianceDraft";
+  import { currentHourIndex } from "../domain/currentHour";
   import { strings } from "../strings";
 
   let {
@@ -168,7 +169,9 @@
   const cutoff = $derived(
     preview && preview.day === day && preview.cutoff != null ? Math.round(preview.cutoff) : null,
   );
-  const nowHour = $derived(day === "today" ? new Date().getHours() : null);
+  const nowHour = $derived(
+    day === "today" && shownPrices ? currentHourIndex(shownPrices.hours, new Date()) : null,
+  );
 </script>
 
 {#if status === "loading"}

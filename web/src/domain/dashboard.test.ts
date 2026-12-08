@@ -86,6 +86,10 @@ describe("pricesDue", () => {
   it("does not re-check before 13:30", () => {
     expect(pricesDue(at("2026-12-08T12:01:00"), at("2026-12-08T12:30:00"), false)).toBe(false);
   });
+  it("refetches when 02:00 comes round a second time as clocks fall back", () => {
+    // 02:59 CEST -> 02:00 CET on 2026-10-25 (Vitest runs under Europe/Oslo).
+    expect(pricesDue(at("2026-10-25T00:59:00Z"), at("2026-10-25T01:00:05Z"), true)).toBe(true);
+  });
 });
 
 describe("powerState", () => {

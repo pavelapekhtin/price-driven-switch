@@ -25,6 +25,7 @@
     pricesDue,
     untilText,
   } from "../domain/dashboard";
+  import { currentHourIndex } from "../domain/currentHour";
   import { cheaperCount, tiersFor } from "../domain/tiers";
   import { href } from "../router";
   import { strings } from "../strings";
@@ -53,10 +54,10 @@
   // $derived.by: a closure, so TypeScript does not narrow `status` to null here.
   const noToken = $derived.by(() => status?.tibber_api.state === "no_token");
   const today = $derived(prices.today);
-  const nowHour = $derived(clock.getHours());
+  const nowHour = $derived(today ? currentHourIndex(today.hours, clock) : null);
   const source: Source = $derived(pendingSource ?? today?.price_source ?? "spot");
   const totals = $derived(today?.hours.map((h) => h.total) ?? []);
-  const nowPrice = $derived(today?.hours.find((h) => h.hour === nowHour) ?? null);
+  const nowPrice = $derived(today && nowHour !== null ? today.hours[nowHour] : null);
   const nowTier = $derived(nowPrice ? tiersFor(totals)[nowPrice.hour] : null);
   const nextCheap = $derived(nowPrice ? nextCheapHour(totals, nowPrice.hour) : null);
   const appliances = $derived(schedules.today?.appliances ?? []);
