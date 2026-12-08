@@ -388,6 +388,9 @@
   }
 
   .appliances a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--hit);
     font-weight: 600;
     min-width: 7rem;
   }

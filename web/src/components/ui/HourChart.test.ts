@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
+import { axeViolations } from "../../axe";
 import HourChart from "./HourChart.svelte";
 
 const totals = Array.from({ length: 24 }, (_, h) => 50 + h * 5);
@@ -98,5 +99,22 @@ describe("HourChart", () => {
     cleanup();
     const desk = render(HourChart, { props: { ...base, layout: "desktop" } });
     expect(desk.container.querySelectorAll(".axis span")).toHaveLength(8);
+  });
+  // Twelve appliances: every row keeps its name and every hour label names
+  // all twelve states, on phone and desktop, with no axe violations.
+  it.each(["phone", "desktop"] as const)("stays labelled with 12 appliances (%s)", async (layout) => {
+    const appliances = Array.from({ length: 12 }, (_, i) => ({
+      ...heater,
+      name: `Appliance ${i + 1}`,
+      href: `#/appliance/Appliance%20${i + 1}`,
+    }));
+    const { container } = render(HourChart, {
+      props: { ...base, layout, appliances, now: 14, selected: 3, onselect: () => {} },
+    });
+    for (const a of appliances) expect(screen.getAllByText(a.name).length).toBeGreaterThan(0);
+    const label = screen.getAllByRole("button")[3].getAttribute("aria-label") ?? "";
+    for (const a of appliances) expect(label).toContain(a.name);
+    expect(container.querySelectorAll(".run")).toHaveLength(12 * 3);
+    expect(await axeViolations(container)).toEqual([]);
   });
 });

@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/sv
 import { createClient } from "../api/client";
 import { strings } from "../strings";
 import Connect from "./Connect.svelte";
+import { axeViolations } from "../axe";
 
 const t = strings.connect;
 
@@ -24,6 +25,15 @@ async function submit(token: string) {
 
 describe("Connect", () => {
   afterEach(cleanup);
+
+  it("has no axe violations, also with a rejected token", async () => {
+    const { client } = fakeApi(() => new Response(JSON.stringify({ detail: "rejected" }), { status: 422 }));
+    const { container } = render(Connect, { props: { client, onconnected: () => {} } });
+    expect(await axeViolations(container)).toEqual([]);
+    await submit("bad-token");
+    await screen.findByRole("alert");
+    expect(await axeViolations(container)).toEqual([]);
+  });
 
   it("explains that a Tibber token is needed and offers a password field", () => {
     const { client } = fakeApi(ok);

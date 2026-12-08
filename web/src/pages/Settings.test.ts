@@ -6,6 +6,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { createClient, type Schemas } from "../api/client";
 import { strings } from "../strings";
 import Settings from "./Settings.svelte";
+import { axeViolations } from "../axe";
 
 const s = strings.settings;
 const TOKEN = "secret-token-abc123";
@@ -94,6 +95,12 @@ async function loaded() {
 afterEach(cleanup);
 
 describe("Settings page", () => {
+  it("has no axe violations once loaded", async () => {
+    setup();
+    await loaded();
+    expect(await axeViolations(document.body)).toEqual([]);
+  });
+
   it("shows every section and the version", async () => {
     setup();
     await loaded();
