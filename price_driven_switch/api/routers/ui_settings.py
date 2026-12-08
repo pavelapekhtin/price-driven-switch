@@ -62,7 +62,10 @@ async def remove_appliance(name: str) -> Response:
 
 @router.put("/power-limit")
 async def set_power_limit(limit: PowerLimitSettings) -> PowerLimitSettings:
-    """Enable with a budget in kW, or disable (stored as MaxPower 0)."""
+    """Enable with a budget in kW, or disable (stored as MaxPower 0).
+
+    The budget is remembered while limiting is off and read back as budget_kw.
+    """
     return _write(lambda: ui_services.set_power_limit(limit))
 
 

@@ -494,3 +494,25 @@ def test_invalid_mode_fields_are_rejected(fields: dict) -> None:
 def test_price_limit_mode_needs_no_hours() -> None:
     appliance = {"Power": 2.0, "Priority": 2, "Setpoint": 0.5, "Mode": "price_limit"}
     assert validate_settings(_settings_with(appliance)) is None
+
+
+# Remembered power budget (PDS-068) -------------------------------------------
+
+
+@pytest.mark.unit
+def test_settings_file_without_power_budget_still_loads() -> None:
+    data = load_settings_file("tests/fixtures/settings_limit_off.toml")
+    assert "PowerBudget" not in data["Settings"]
+    settings = TomlStructure(**data).Settings
+    assert settings.MaxPower == 0.0
+    assert settings.PowerBudget == 0.0
+
+
+@pytest.mark.unit
+def test_power_budget_is_validated() -> None:
+    data = _settings_with({"Power": 1.0, "Priority": 2, "Setpoint": 0.5})
+    data["Settings"]["PowerBudget"] = 6.5
+    assert validate_settings(data) is None
+    data["Settings"]["PowerBudget"] = -1.0
+    with pytest.raises(ValueError):
+        validate_settings(data)
