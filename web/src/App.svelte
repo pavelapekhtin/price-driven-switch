@@ -4,6 +4,7 @@
   import Status from "./pages/Status.svelte";
   import Settings from "./pages/Settings.svelte";
   import Appliance from "./pages/Appliance.svelte";
+  import Dashboard from "./pages/Dashboard.svelte";
   import { parseHash, section, type Route } from "./router";
   import { strings } from "./strings";
   import {
@@ -56,6 +57,9 @@
 <div class="shell">
   <Nav current={section(route)} isHome={route.name === "dashboard"} {theme} onThemeToggle={cycleTheme} />
   <main>
+    {#if route.name === "dashboard"}
+      <Dashboard />
+    {:else}
     <Page {title}>
       {#if import.meta.env.DEV && route.name === "dev"}
         {#await import("./dev/Gallery.svelte") then gallery}
@@ -75,6 +79,7 @@
         <p>{strings.placeholder}</p>
       {/if}
     </Page>
+    {/if}
   </main>
 </div>
 {/if}

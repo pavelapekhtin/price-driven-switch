@@ -28,6 +28,13 @@ describe("App shell", () => {
     ).toBeTruthy();
   });
 
+  it("renders the dashboard page on the home route", () => {
+    render(App);
+    expect(
+      screen.getByRole("radiogroup", { name: strings.dashboard.source.label }),
+    ).toBeTruthy();
+  });
+
   it("marks the current page link", () => {
     render(App);
     const link = screen.getByRole("link", { name: strings.nav.dashboard });
