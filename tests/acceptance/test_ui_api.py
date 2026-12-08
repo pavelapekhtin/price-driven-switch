@@ -1209,8 +1209,7 @@ def test_preview_window_limits_and_warnings(client: TestClient) -> None:
 # NOW is 14:10, so hour 14 is the current hour and 15 the first that can change.
 
 FORCED_NOW = (
-    '{"Boiler": {"2026-12-07": {"14": "on"}}, '
-    '"Floor": {"2026-12-07": {"14": "off"}}}'
+    '{"Boiler": {"2026-12-07": {"14": "on"}}, "Floor": {"2026-12-07": {"14": "off"}}}'
 )
 
 

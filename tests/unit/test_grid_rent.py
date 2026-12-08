@@ -254,9 +254,9 @@ class TestGridRent:
 
         for year, expected_date in test_cases:
             result = calculate_easter_sunday(year)
-            assert (
-                result == expected_date
-            ), f"Easter Sunday {year} should be {expected_date}, got {result}"
+            assert result == expected_date, (
+                f"Easter Sunday {year} should be {expected_date}, got {result}"
+            )
 
     @pytest.mark.unit
     def test_get_easter_holidays(self):
@@ -334,13 +334,13 @@ class TestGridRent:
 
         for date in regular_dates:
             if date.weekday() >= 5:  # Weekend
-                assert (
-                    is_weekend_or_holiday(date) is True
-                ), f"{date} should be a weekend"
+                assert is_weekend_or_holiday(date) is True, (
+                    f"{date} should be a weekend"
+                )
             else:
-                assert (
-                    is_weekend_or_holiday(date) is False
-                ), f"{date} should not be a holiday"
+                assert is_weekend_or_holiday(date) is False, (
+                    f"{date} should not be a holiday"
+                )
 
     @pytest.mark.unit
     def test_is_weekend_or_holiday_enhanced(self):
@@ -410,6 +410,6 @@ class TestGridRent:
             expected_rate = 38.21 if date.month in [1, 2, 3] else 47.13
 
             result = get_grid_rent_rate(date, grid_rent_config)
-            assert (
-                result == expected_rate
-            ), f"{date} should have night rate {expected_rate}, got {result}"
+            assert result == expected_rate, (
+                f"{date} should have night rate {expected_rate}, got {result}"
+            )

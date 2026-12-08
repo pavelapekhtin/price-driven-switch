@@ -119,7 +119,7 @@ def file_date_fixture():
 
 
 @pytest.fixture
-def price_now_fixture() -> None | float:
+def price_now_fixture() -> float | None:
     json_data = load_json_fixture(PATH_TEST_PRICES)
     try:
         # Navigate to the list containing 'total' values for today
