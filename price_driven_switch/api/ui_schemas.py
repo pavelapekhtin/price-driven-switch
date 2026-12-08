@@ -201,6 +201,10 @@ class PreviewResponse(BaseModel):
     hours: list[bool]
     summary: PreviewSummary
     warnings: list[ScheduleWarning]
+    cutoff: float | None = Field(
+        description="Price at the draft setpoint for the day, øre/kWh; None in "
+        "cheapest_hours mode or without prices"
+    )
 
 
 # Settings --------------------------------------------------------------------

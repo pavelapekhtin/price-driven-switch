@@ -1009,6 +1009,7 @@ def test_preview_cheapest_hours_does_not_save(
             "longest_break": 21,
         },
         "warnings": [],
+        "cutoff": None,
     }
     assert saved_settings(settings_dir) == before
 
@@ -1029,6 +1030,21 @@ def test_preview_spread_and_price_limit(client: TestClient) -> None:
     assert body["summary"]["hours_on"] == 12
     assert body["summary"]["average_on_price"] == 89.5
     assert body["summary"]["longest_break"] == 12
+
+
+def test_preview_price_limit_cutoff_follows_the_draft_setpoint(
+    client: TestClient,
+) -> None:
+    # Same threshold as the saved schedule's cutoff for setpoint 0.5.
+    body = client.post(
+        "/api/ui/schedule/preview", json={"mode": "price_limit", "setpoint": 0.5}
+    ).json()
+    assert body["cutoff"] == 118.0
+    unpublished = client.post(
+        "/api/ui/schedule/preview",
+        json={"mode": "price_limit", "setpoint": 0.5, "day": "tomorrow"},
+    ).json()
+    assert unpublished["cutoff"] is None
 
 
 def test_preview_tomorrow_unpublished(client: TestClient) -> None:
