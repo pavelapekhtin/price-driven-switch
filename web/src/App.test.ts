@@ -72,6 +72,22 @@ describe("App shell", () => {
     expect(await screen.findByText(new RegExp(strings.settings.version))).toBeTruthy();
   });
 
+  it("renders the appliance page for #/appliance/<name>", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("[]", { headers: { "Content-Type": "application/json" } })),
+    );
+    try {
+      window.location.hash = "#/appliance/Sauna";
+      render(App);
+      expect(screen.getByRole("heading", { level: 1, name: "Sauna" })).toBeTruthy();
+      expect(await screen.findByText(strings.appliance.notFound("Sauna"))).toBeTruthy();
+      expect(screen.queryByText(strings.placeholder)).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("shows a not-found page for unknown routes", () => {
     window.location.hash = "#/nope";
     render(App);
