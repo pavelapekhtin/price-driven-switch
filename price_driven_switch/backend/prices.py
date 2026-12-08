@@ -2,6 +2,7 @@ from collections import defaultdict
 from datetime import datetime, timedelta
 
 from price_driven_switch.backend.configuration import load_settings_file
+from price_driven_switch.backend.day_hours import current_hour_index, settings_timezone
 from price_driven_switch.backend.grid_rent import add_grid_rent_to_prices
 
 
@@ -45,16 +46,18 @@ class Prices:
 
         Equal prices are interleaved so tied hours spread over the day. An
         appliance is on in an hour when its Setpoint is >= the hour's offset.
+        Offsets span 0-1 on 23- and 25-hour (DST) days too.
         """
         price_groups: dict[float, list[int]] = defaultdict(list)
         for hour, price in enumerate(prices):
             price_groups[price].append(hour)
 
         offsets = [0.0] * len(prices)
+        last = max(len(prices) - 1, 1)
         position = 0
         for price in sorted(price_groups.keys()):
             for hour in cls._interleave_hours(price_groups[price]):
-                offsets[hour] = position / 23
+                offsets[hour] = position / last
                 position += 1
         return offsets
 
@@ -95,7 +98,7 @@ class Prices:
                 sorted_pairs.append((hour, price))
 
         # Calculate the position corresponding to the given offset
-        position = int(round(offset * 23))
+        position = int(round(offset * max(len(sorted_pairs) - 1, 1)))
 
         # Return the price at this position
         # This represents the threshold: hours with offset < setpoint will be ON
@@ -155,4 +158,6 @@ class Prices:
         return energy_values
 
     def _hour_now(self) -> int:
-        return datetime.now().hour
+        """Position of the current hour in today's price list (DST-aware)."""
+        index = current_hour_index(settings_timezone(self.settings))
+        return min(index, max(len(self.today_prices) - 1, 0))

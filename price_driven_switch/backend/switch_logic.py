@@ -6,6 +6,10 @@ from typing import Any
 
 import pandas as pd
 
+from price_driven_switch.backend.day_hours import (
+    current_hour_index,
+    settings_timezone,
+)
 from price_driven_switch.backend.grid_rent import night_window_hours
 from price_driven_switch.backend.logging_utils import (
     log_if_changed,
@@ -131,7 +135,9 @@ def set_price_only_based_states(
 
     `price_limit` appliances (the default) are on when Setpoint >= offset_now.
     `cheapest_hours` appliances follow the scheduler over today's total prices
-    at `hour_now` (default: the current hour); without prices they stay off.
+    at `hour_now` (default: the current hour's position in today's price list,
+    which differs from the clock hour after a DST change); without prices they
+    stay off.
     Day/night window limits (either mode) are applied over today's prices, the
     windows taken from the grid-rent tariff for `today` (default: the current
     date); a price_limit appliance without prices keeps the setpoint rule.
@@ -142,7 +148,8 @@ def set_price_only_based_states(
     if not scheduled:
         return output
     prices = today_prices or []
-    hour = datetime.now().hour if hour_now is None else hour_now
+    tz = settings_timezone(settings)
+    hour = current_hour_index(tz) if hour_now is None else hour_now
     the_date = datetime.now().date() if today is None else today
     grid_config = settings.get("Settings", {}).get("GridRent", {}) or {}
     night = night_window_hours(the_date, grid_config, hours=len(prices))

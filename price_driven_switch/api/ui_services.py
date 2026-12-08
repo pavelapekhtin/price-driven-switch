@@ -11,6 +11,7 @@ import threading
 from collections.abc import Callable
 from datetime import date, datetime, time, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from loguru import logger
 
@@ -21,6 +22,11 @@ from price_driven_switch.backend.configuration import (
     load_settings_file,
     save_api_key,
     save_settings_now,
+)
+from price_driven_switch.backend.day_hours import (
+    DEFAULT_TIMEZONE,
+    hour_index,
+    settings_timezone,
 )
 from price_driven_switch.backend.grid_rent import (
     DEFAULT_NIGHT_END,
@@ -231,9 +237,11 @@ def _current_state(
     tomorrow_hours: list[bool],
     state: AppState,
     mode: s.ApplianceMode = "price_limit",
+    tz: ZoneInfo | None = None,
 ) -> s.CurrentState | None:
     hours = plan.hours
-    hour_now = now().hour
+    # Position in today's hour list, not the clock hour (they differ on DST days).
+    hour_now = hour_index(now(), tz or ZoneInfo(DEFAULT_TIMEZONE))
     if hour_now >= len(hours):
         return None
     price_on = hours[hour_now]
@@ -282,6 +290,7 @@ def build_schedule(
     night = day_night(settings, day, len(totals))
     tomorrow_night = day_night(settings, "tomorrow", len(tomorrow_totals))
     prices = Prices(api_dict, settings=settings)
+    tz = settings_timezone(settings)
     appliances = []
     for name, appliance in settings.get("Appliances", {}).items():
         fields = mode_fields(appliance)
@@ -291,7 +300,7 @@ def build_schedule(
         current = None
         if day == "today" and hours:
             tomorrow_hours = mode_hours(fields, tomorrow_totals, tomorrow_night)
-            current = _current_state(name, plan, tomorrow_hours, state, fields.mode)
+            current = _current_state(name, plan, tomorrow_hours, state, fields.mode, tz)
         appliances.append(
             s.ApplianceSchedule(
                 **fields.model_dump(),
