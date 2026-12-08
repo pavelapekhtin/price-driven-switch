@@ -451,9 +451,17 @@ def set_override(
 def clear_overrides(
     settings: dict[str, Any], name: str, day: s.Day
 ) -> s.ApplianceOverrides:
-    """Clear all of an appliance's manual overrides for the day."""
+    """Clear an appliance's manual overrides for the day.
+
+    Today's current and past hours are kept, as a single PUT cannot change
+    them either (PDS-082).
+    """
     _require_appliance(settings, name)
-    OverrideStore().clear_day(name, day_date(day), today=now().date())
+    current = now()
+    keep = hour_index(current, settings_timezone(settings)) if day == "today" else None
+    OverrideStore().clear_day(
+        name, day_date(day), today=current.date(), keep_through=keep
+    )
     return appliance_overrides(settings, name)
 
 

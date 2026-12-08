@@ -1257,6 +1257,26 @@ def test_override_set_read_and_clear(client: TestClient, settings_dir: Path) -> 
     assert response.json()["tomorrow"]["hours"] == [{"hour": 3, "state": "off"}]
 
 
+def test_clear_all_keeps_current_and_past_hours(
+    client: TestClient, settings_dir: Path
+) -> None:
+    # PDS-082: like a single PUT, Clear all cannot change the current hour (14)
+    # or earlier ones; only the hours still ahead are cleared.
+    overrides_file(settings_dir).write_text(
+        '{"Boiler": {"2026-12-07": {"3": "off", "14": "on", "15": "on", "20": "off"},'
+        ' "2026-12-08": {"14": "on"}}}'
+    )
+    response = client.delete("/api/ui/overrides/Boiler/today")
+    assert response.status_code == 200, response.text
+    assert response.json()["today"]["hours"] == [
+        {"hour": 3, "state": "off"},
+        {"hour": 14, "state": "on"},
+    ]
+    # Tomorrow has no current hour: Clear all removes every hour.
+    response = client.delete("/api/ui/overrides/Boiler/tomorrow")
+    assert response.json()["tomorrow"]["hours"] == []
+
+
 @pytest.mark.parametrize("hour", [0, 13, 14])
 def test_override_of_current_or_past_hour_is_422(client: TestClient, hour: int) -> None:
     response = put_override(client, "Boiler", "today", hour, "on")

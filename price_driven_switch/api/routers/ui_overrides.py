@@ -52,5 +52,8 @@ async def set_override(
 async def clear_overrides(
     name: str, day: Day, settings: SettingsDep
 ) -> ApplianceOverrides:
-    """Clear all of the appliance's forced hours for the day."""
+    """Clear the appliance's forced hours for the day.
+
+    Today's current and past hours are kept, as they cannot be changed.
+    """
     return _call(lambda: ui_services.clear_overrides(settings, name, day))

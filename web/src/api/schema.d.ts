@@ -96,7 +96,9 @@ export interface paths {
         post?: never;
         /**
          * Clear Overrides
-         * @description Clear all of the appliance's forced hours for the day.
+         * @description Clear the appliance's forced hours for the day.
+         *
+         *     Today's current and past hours are kept, as they cannot be changed.
          */
         delete: operations["clear_overrides_api_ui_overrides__name___day__delete"];
         options?: never;
