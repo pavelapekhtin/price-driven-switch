@@ -104,6 +104,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/ui/schedule/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview
+         * @description On/off per hour and summary numbers for draft appliance settings.
+         *
+         *     Uses the server's scheduler and the day's cached prices. Saves nothing.
+         */
+        post: operations["preview_api_ui_schedule_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/ui/settings": {
         parameters: {
             query?: never;
@@ -391,32 +413,41 @@ export interface components {
             current: components["schemas"]["CurrentState"] | null;
             /**
              * Cutoff
-             * @description Price at the appliance's limit for the day, øre/kWh
+             * @description Price at the appliance's limit for the day, øre/kWh; None in cheapest_hours mode
              */
             cutoff: number | null;
             /**
              * Hours
-             * @description Price-rule on/off per hour
+             * @description Scheduled on/off per hour
              */
             hours: boolean[];
+            /** Hours Per Day */
+            hours_per_day: number | null;
             /**
              * Mode
-             * @constant
+             * @enum {string}
              */
-            mode: "price_limit";
+            mode: "price_limit" | "cheapest_hours";
             /** Name */
             name: string;
             /** Setpoint */
             setpoint: number;
+            /** Spread */
+            spread: number;
         };
         /** ApplianceSettings */
         ApplianceSettings: {
             /**
+             * Hours Per Day
+             * @description On-hours per day; required in cheapest_hours, else ignored
+             */
+            hours_per_day?: number | null;
+            /**
              * Mode
              * @default price_limit
-             * @constant
+             * @enum {string}
              */
-            mode: "price_limit";
+            mode: "price_limit" | "cheapest_hours";
             /** Name */
             name: string;
             /** Power Kw */
@@ -428,15 +459,21 @@ export interface components {
             priority: number;
             /**
              * Setpoint
-             * @description Share of the day's price range
+             * @description Share of the day's price range; ignored in cheapest_hours
              */
             setpoint: number;
+            /**
+             * Spread
+             * @description cheapest_hours only: 0 = the cheapest hours, 1 = evenly spread
+             * @default 0.5
+             */
+            spread: number;
         };
         /** CurrentState */
         CurrentState: {
             /**
              * Next Change
-             * @description Start of the next hour whose price-rule state differs
+             * @description Start of the next hour whose scheduled state differs
              */
             next_change: string | null;
             /**
@@ -446,14 +483,14 @@ export interface components {
             on: boolean;
             /**
              * Price On
-             * @description State the price rule alone gives
+             * @description State the mode's schedule alone gives
              */
             price_on: boolean;
             /**
              * Reason
              * @enum {string}
              */
-            reason: "within_limit" | "above_limit" | "cheapest_hours" | "held_off";
+            reason: "within_limit" | "above_limit" | "cheapest_hours" | "not_cheapest_hours" | "held_off";
         };
         /** GridRates */
         GridRates: {
@@ -570,6 +607,78 @@ export interface components {
             limiting_enabled: boolean;
             /** Power W */
             power_w: number | null;
+        };
+        /**
+         * PreviewRequest
+         * @description Draft appliance settings to preview; nothing is saved.
+         */
+        PreviewRequest: {
+            /**
+             * Day
+             * @default today
+             * @enum {string}
+             */
+            day: "today" | "tomorrow";
+            /**
+             * Hours Per Day
+             * @description On-hours per day; required in cheapest_hours, else ignored
+             */
+            hours_per_day?: number | null;
+            /**
+             * Mode
+             * @default price_limit
+             * @enum {string}
+             */
+            mode: "price_limit" | "cheapest_hours";
+            /**
+             * Setpoint
+             * @default 0.5
+             */
+            setpoint: number;
+            /**
+             * Spread
+             * @description cheapest_hours only: 0 = the cheapest hours, 1 = evenly spread
+             * @default 0.5
+             */
+            spread: number;
+        };
+        /** PreviewResponse */
+        PreviewResponse: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /**
+             * Day
+             * @enum {string}
+             */
+            day: "today" | "tomorrow";
+            /** Hours */
+            hours: boolean[];
+            /** Published */
+            published: boolean;
+            summary: components["schemas"]["PreviewSummary"];
+        };
+        /** PreviewSummary */
+        PreviewSummary: {
+            /**
+             * Average On Price
+             * @description øre/kWh
+             */
+            average_on_price: number | null;
+            /**
+             * Day Average Price
+             * @description øre/kWh
+             */
+            day_average_price: number | null;
+            /** Hours On */
+            hours_on: number;
+            /**
+             * Longest Break
+             * @description Longest run of off-hours, the run across midnight counted as one (the plan repeats daily)
+             */
+            longest_break: number;
         };
         /** PriceSettings */
         PriceSettings: {
@@ -922,6 +1031,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ScheduleResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_api_ui_schedule_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewResponse"];
                 };
             };
             /** @description Validation Error */

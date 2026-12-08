@@ -39,19 +39,33 @@
                 "type": "null"
               }
             ],
-            "description": "Price at the appliance's limit for the day, \u00f8re/kWh",
+            "description": "Price at the appliance's limit for the day, \u00f8re/kWh; None in cheapest_hours mode",
             "title": "Cutoff"
           },
           "hours": {
-            "description": "Price-rule on/off per hour",
+            "description": "Scheduled on/off per hour",
             "items": {
               "type": "boolean"
             },
             "title": "Hours",
             "type": "array"
           },
+          "hours_per_day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hours Per Day"
+          },
           "mode": {
-            "const": "price_limit",
+            "enum": [
+              "price_limit",
+              "cheapest_hours"
+            ],
             "title": "Mode",
             "type": "string"
           },
@@ -62,12 +76,18 @@
           "setpoint": {
             "title": "Setpoint",
             "type": "number"
+          },
+          "spread": {
+            "title": "Spread",
+            "type": "number"
           }
         },
         "required": [
           "name",
           "mode",
           "setpoint",
+          "hours_per_day",
+          "spread",
           "cutoff",
           "hours",
           "current"
@@ -77,9 +97,26 @@
       },
       "ApplianceSettings": {
         "properties": {
+          "hours_per_day": {
+            "anyOf": [
+              {
+                "maximum": 24.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "On-hours per day; required in cheapest_hours, else ignored",
+            "title": "Hours Per Day"
+          },
           "mode": {
-            "const": "price_limit",
             "default": "price_limit",
+            "enum": [
+              "price_limit",
+              "cheapest_hours"
+            ],
             "title": "Mode",
             "type": "string"
           },
@@ -100,16 +137,24 @@
             "type": "integer"
           },
           "setpoint": {
-            "description": "Share of the day's price range",
+            "description": "Share of the day's price range; ignored in cheapest_hours",
             "maximum": 1.0,
             "minimum": 0.0,
             "title": "Setpoint",
             "type": "number"
+          },
+          "spread": {
+            "default": 0.5,
+            "description": "cheapest_hours only: 0 = the cheapest hours, 1 = evenly spread",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Spread",
+            "type": "number"
           }
         },
         "required": [
-          "name",
           "setpoint",
+          "name",
           "power_kw",
           "priority"
         ],
@@ -128,7 +173,7 @@
                 "type": "null"
               }
             ],
-            "description": "Start of the next hour whose price-rule state differs",
+            "description": "Start of the next hour whose scheduled state differs",
             "title": "Next Change"
           },
           "on": {
@@ -137,7 +182,7 @@
             "type": "boolean"
           },
           "price_on": {
-            "description": "State the price rule alone gives",
+            "description": "State the mode's schedule alone gives",
             "title": "Price On",
             "type": "boolean"
           },
@@ -146,6 +191,7 @@
               "within_limit",
               "above_limit",
               "cheapest_hours",
+              "not_cheapest_hours",
               "held_off"
             ],
             "title": "Reason",
@@ -451,6 +497,145 @@
           "last_limiting_event"
         ],
         "title": "PowerStatus",
+        "type": "object"
+      },
+      "PreviewRequest": {
+        "description": "Draft appliance settings to preview; nothing is saved.",
+        "properties": {
+          "day": {
+            "default": "today",
+            "enum": [
+              "today",
+              "tomorrow"
+            ],
+            "title": "Day",
+            "type": "string"
+          },
+          "hours_per_day": {
+            "anyOf": [
+              {
+                "maximum": 24.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "On-hours per day; required in cheapest_hours, else ignored",
+            "title": "Hours Per Day"
+          },
+          "mode": {
+            "default": "price_limit",
+            "enum": [
+              "price_limit",
+              "cheapest_hours"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "setpoint": {
+            "default": 0.5,
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Setpoint",
+            "type": "number"
+          },
+          "spread": {
+            "default": 0.5,
+            "description": "cheapest_hours only: 0 = the cheapest hours, 1 = evenly spread",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Spread",
+            "type": "number"
+          }
+        },
+        "title": "PreviewRequest",
+        "type": "object"
+      },
+      "PreviewResponse": {
+        "properties": {
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "day": {
+            "enum": [
+              "today",
+              "tomorrow"
+            ],
+            "title": "Day",
+            "type": "string"
+          },
+          "hours": {
+            "items": {
+              "type": "boolean"
+            },
+            "title": "Hours",
+            "type": "array"
+          },
+          "published": {
+            "title": "Published",
+            "type": "boolean"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/PreviewSummary"
+          }
+        },
+        "required": [
+          "day",
+          "date",
+          "published",
+          "hours",
+          "summary"
+        ],
+        "title": "PreviewResponse",
+        "type": "object"
+      },
+      "PreviewSummary": {
+        "properties": {
+          "average_on_price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "\u00f8re/kWh",
+            "title": "Average On Price"
+          },
+          "day_average_price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "\u00f8re/kWh",
+            "title": "Day Average Price"
+          },
+          "hours_on": {
+            "title": "Hours On",
+            "type": "integer"
+          },
+          "longest_break": {
+            "description": "Longest run of off-hours, the run across midnight counted as one (the plan repeats daily)",
+            "title": "Longest Break",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "hours_on",
+          "average_on_price",
+          "day_average_price",
+          "longest_break"
+        ],
+        "title": "PreviewSummary",
         "type": "object"
       },
       "PriceSettings": {
@@ -1250,6 +1435,48 @@
           }
         },
         "summary": "Schedule",
+        "tags": [
+          "ui"
+        ]
+      }
+    },
+    "/api/ui/schedule/preview": {
+      "post": {
+        "description": "On/off per hour and summary numbers for draft appliance settings.\n\nUses the server's scheduler and the day's cached prices. Saves nothing.",
+        "operationId": "preview_api_ui_schedule_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviewResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview",
         "tags": [
           "ui"
         ]
