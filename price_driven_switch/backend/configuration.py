@@ -184,11 +184,23 @@ class Appliance(BaseModel):
     Mode: ApplianceMode = "price_limit"
     HoursPerDay: int | None = Field(default=None, ge=1, le=24)
     Spread: float = Field(default=0.5, ge=0, le=1)
+    # Per-window on-hour limits, both modes (PDS-051); windows follow the
+    # grid-rent tariff's night hours. Missing = no limit.
+    DayMinHours: int = Field(default=0, ge=0, le=24)
+    DayMaxHours: int | None = Field(default=None, ge=0, le=24)
+    NightMinHours: int = Field(default=0, ge=0, le=24)
+    NightMaxHours: int | None = Field(default=None, ge=0, le=24)
 
     @model_validator(mode="after")
     def hours_when_cheapest(self) -> "Appliance":
         if self.Mode == "cheapest_hours" and self.HoursPerDay is None:
             raise ValueError("HoursPerDay is required in cheapest_hours mode")
+        for low, high in (
+            (self.DayMinHours, self.DayMaxHours),
+            (self.NightMinHours, self.NightMaxHours),
+        ):
+            if high is not None and low > high:
+                raise ValueError("a window's minimum hours exceed its maximum")
         return self
 
 

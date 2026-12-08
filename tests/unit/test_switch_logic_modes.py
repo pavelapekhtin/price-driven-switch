@@ -1,5 +1,6 @@
 """Appliance modes in the switch logic (PDS-070)."""
 
+from datetime import date
 from typing import Any
 from unittest.mock import patch
 
@@ -124,3 +125,76 @@ def test_returned_frame_keeps_the_mode_column() -> None:
     )
     assert isinstance(result, pd.DataFrame)
     assert result.at["Tank", "Mode"] == "cheapest_hours"
+
+
+# Day/night window limits (PDS-051) -------------------------------------------
+
+# Base tariff: night 22-06, day 06-22.
+GRID = {
+    "JanMar": {"Day": 0.0, "Night": 0.0},
+    "AprDec": {"Day": 0.0, "Night": 0.0},
+}
+DAY = date(2026, 12, 8)
+
+
+def windowed(tank: dict[str, Any]) -> dict[str, Any]:
+    data = settings(tank)
+    data["Settings"]["GridRent"] = GRID
+    return data
+
+
+def tank_hours(data: dict[str, Any], prices: list[float]) -> list[int]:
+    return [
+        h
+        for h in range(24)
+        if bool(
+            set_price_only_based_states(
+                data, 0.0, today_prices=prices, hour_now=h, today=DAY
+            ).at["Tank", "on"]
+        )
+    ]
+
+
+def test_cheapest_hours_meets_a_day_minimum() -> None:
+    # The 3 cheapest hours are night 00-02; at least 2 must fall in day 06-22.
+    data = windowed(CHEAPEST | {"DayMinHours": 2})
+    assert tank_hours(data, RISING) == [0, 6, 7]
+
+
+def test_price_limit_meets_a_day_minimum_and_a_night_maximum() -> None:
+    # Setpoint 0.1: hours 00-02 by offset (rising prices). Night max 1 keeps 00;
+    # day min 2 adds the cheapest day hours 06 and 07.
+    data = windowed({"Setpoint": 0.1, "DayMinHours": 2, "NightMaxHours": 1})
+    assert tank_hours(data, RISING) == [0, 6, 7]
+
+
+def test_price_limit_with_limits_but_no_prices_uses_the_setpoint() -> None:
+    data = windowed({"DayMinHours": 2})
+    result = set_price_only_based_states(data, 0.4, today_prices=[])
+    assert result["on"].tolist() == [True, True]
+
+
+def test_window_schedule_is_logged_with_limits_and_warnings() -> None:
+    data = windowed(CHEAPEST | {"DayMinHours": 2, "NightMinHours": 2})
+    with patch("price_driven_switch.backend.logging_utils.logger") as mock_logger:
+        set_price_only_based_states(
+            data, 0.0, today_prices=RISING, hour_now=0, today=DAY
+        )
+    messages = [call.args[0] for call in mock_logger.info.call_args_list]
+    schedule = [m for m in messages if m.startswith("[SCHEDULE]")]
+    assert schedule, messages
+    assert "day 2-" in schedule[0]
+    assert "minimums_exceed_total" in schedule[0]
+
+
+def test_limit_power_trims_window_limited_appliances() -> None:
+    # Setpoint 0 would leave Tank off at 06; the day minimum turns it on.
+    data = windowed({"Setpoint": 0.0, "DayMinHours": 2})
+    states = set_price_only_based_states(
+        data, 0.5, today_prices=RISING, hour_now=6, today=DAY
+    )
+    assert states["on"].tolist() == [True, True]
+    limited = limit_power(
+        switch_states=states, power_limit=3.0, power_now=3500, prev_states=states.copy()
+    )
+    assert limited["on"].tolist() == [True, False]

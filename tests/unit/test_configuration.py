@@ -516,3 +516,36 @@ def test_power_budget_is_validated() -> None:
     data["Settings"]["PowerBudget"] = -1.0
     with pytest.raises(ValueError):
         validate_settings(data)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("mode", ["price_limit", "cheapest_hours"])
+def test_window_limits_are_valid_in_both_modes(mode: str) -> None:
+    appliance = {
+        "Power": 2.0,
+        "Priority": 2,
+        "Setpoint": 0.5,
+        "Mode": mode,
+        "HoursPerDay": 12,
+        "DayMinHours": 5,
+        "DayMaxHours": 8,
+        "NightMinHours": 0,
+        "NightMaxHours": 12,
+    }
+    assert validate_settings(_settings_with(appliance)) is None
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"DayMinHours": -1},
+        {"NightMaxHours": 25},
+        {"DayMinHours": 5, "DayMaxHours": 4},  # minimum above maximum
+        {"NightMinHours": 3, "NightMaxHours": 2},
+    ],
+)
+def test_invalid_window_limits_are_rejected(fields: dict) -> None:
+    appliance = {"Power": 2.0, "Priority": 2, "Setpoint": 0.5} | fields
+    with pytest.raises(ValueError):
+        validate_settings(_settings_with(appliance))

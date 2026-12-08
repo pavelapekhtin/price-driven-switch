@@ -20,12 +20,31 @@ the cheapest is chosen exactly (dynamic programming, no greedy step). Ties go
 to the earlier hour: of equally cheap layouts, the one whose hours sorted
 ascending compare lowest wins. Prices are compared in micro-NOK so float noise
 in the totals does not break ties.
+
+Day and night window limits (PDS-051). The night window is the grid-rent
+tariff's (backend/grid_rent.night_window_hours); the day window is the rest.
+Each window may carry a minimum and a maximum number of on-hours:
+
+- cheapest_hours (`cheapest_hours_in_windows`): every split of N into day and
+  night hours that meets the limits is solved exactly, each window on its own
+  with the spread applied inside it (the window's hours, in clock order, are
+  treated as one cyclic sequence, the way a whole day is); the cheapest split
+  wins, ties to the earlier hours. With no limit set the whole-day scheduler
+  above runs unchanged.
+- price_limit (`enforce_window_limits`): after the threshold decision, the
+  cheapest off-hours of a window are added to meet its minimum and the dearest
+  on-hours dropped to meet its maximum (ties: add earlier, drop later).
+
+Impossible limits never raise: minimums win over the total
+(`minimums_exceed_total`), caps win over the total (`caps_below_total`), and a
+minimum larger than its window fills the window (`minimum_exceeds_window`).
 """
 
 import math
 from dataclasses import dataclass
 from functools import lru_cache
 from itertools import pairwise
+from typing import Literal
 
 _SCALE = 1_000_000  # prices compared as integers, micro-units
 
@@ -82,6 +101,133 @@ def schedule_summary(prices: list[float], states: list[bool]) -> ScheduleSummary
         day_average_price=sum(prices) / len(prices) if prices else None,
         longest_break=longest_break(states),
     )
+
+
+ScheduleWarning = Literal[
+    "minimums_exceed_total", "caps_below_total", "minimum_exceeds_window"
+]
+
+
+@dataclass(frozen=True)
+class WindowLimits:
+    """On-hour limits per window; a None maximum means no cap."""
+
+    day_min: int = 0
+    day_max: int | None = None
+    night_min: int = 0
+    night_max: int | None = None
+
+    def __post_init__(self) -> None:
+        for low, high in (
+            (self.day_min, self.day_max),
+            (self.night_min, self.night_max),
+        ):
+            if low < 0 or (high is not None and high < 0):
+                raise ValueError("window limits must not be negative")
+            if high is not None and low > high:
+                raise ValueError("a window minimum must not exceed its maximum")
+
+    @property
+    def active(self) -> bool:
+        return bool(self.day_min or self.night_min) or (
+            self.day_max is not None or self.night_max is not None
+        )
+
+
+@dataclass(frozen=True)
+class LimitedSchedule:
+    hours: list[bool]
+    warnings: tuple[ScheduleWarning, ...] = ()
+
+
+def _windows(
+    night: list[bool], limits: WindowLimits
+) -> tuple[list[tuple[list[int], int, int]], list[ScheduleWarning]]:
+    """[(hours, low, high)] for day and night, limits clamped to the window."""
+    warnings: list[ScheduleWarning] = []
+    windows = []
+    for is_night, low, high in (
+        (False, limits.day_min, limits.day_max),
+        (True, limits.night_min, limits.night_max),
+    ):
+        hours = [hour for hour, n in enumerate(night) if n is is_night]
+        size = len(hours)
+        if low > size:
+            warnings.append("minimum_exceeds_window")
+            low = size
+        high = size if high is None else min(high, size)
+        windows.append((hours, low, max(low, high)))
+    return windows, warnings
+
+
+def cheapest_hours_in_windows(
+    prices: list[float],
+    night: list[bool],
+    hours_per_day: int,
+    spread: float,
+    limits: WindowLimits,
+) -> LimitedSchedule:
+    """cheapest_hours with day/night limits; spread applies inside each window."""
+    if not limits.active or not prices:
+        return LimitedSchedule(cheapest_hours(prices, hours_per_day, spread))
+    _validate(hours_per_day, spread)
+    windows, warnings = _windows(night, limits)
+    (day, day_low, day_high), (nights, night_low, night_high) = windows
+    total = hours_per_day
+    if day_low + night_low > total:
+        warnings.append("minimums_exceed_total")
+        total = day_low + night_low
+    elif day_high + night_high < total:
+        warnings.append("caps_below_total")
+        total = day_high + night_high
+    scaled = [round(price * _SCALE) for price in prices]
+    best: Choice | None = None
+    for day_count in range(
+        max(day_low, total - night_high), min(day_high, total - night_low) + 1
+    ):
+        chosen = _in_window(scaled, day, day_count, spread) + _in_window(
+            scaled, nights, total - day_count, spread
+        )
+        candidate = (sum(scaled[h] for h in chosen), tuple(sorted(chosen)))
+        if best is None or candidate < best:
+            best = candidate
+    assert best is not None  # the clamped range is never empty
+    chosen_set = set(best[1])
+    return LimitedSchedule(
+        [hour in chosen_set for hour in range(len(prices))], tuple(warnings)
+    )
+
+
+def _in_window(
+    scaled: list[int], hours: list[int], count: int, spread: float
+) -> list[int]:
+    """The `count` cheapest hours of a window under the spread limit."""
+    if count == 0:
+        return []
+    if count >= len(hours):
+        return list(hours)
+    limit = max_gap(count, spread, hours=len(hours))
+    local = _solve(tuple(scaled[h] for h in hours), count, limit)
+    return [hours[i] for i in local]
+
+
+def enforce_window_limits(
+    prices: list[float], night: list[bool], states: list[bool], limits: WindowLimits
+) -> LimitedSchedule:
+    """price_limit states adjusted to the window limits (see module doc)."""
+    result = list(states)
+    if not limits.active or not prices:
+        return LimitedSchedule(result)
+    windows, warnings = _windows(night, limits)
+    for hours, low, high in windows:
+        on = [h for h in hours if result[h]]
+        off = sorted((h for h in hours if not result[h]), key=lambda h: (prices[h], h))
+        for hour in off[: max(0, low - len(on))]:
+            result[hour] = True
+        dearest = sorted(on, key=lambda h: (prices[h], h), reverse=True)
+        for hour in dearest[: max(0, len(on) - high)]:
+            result[hour] = False
+    return LimitedSchedule(result, tuple(warnings))
 
 
 def _validate(hours_per_day: int, spread: float) -> None:

@@ -17,8 +17,22 @@ ApplianceMode = Literal["price_limit", "cheapest_hours"]
 # outside the appliance's price limit. cheapest_hours mode: cheapest_hours /
 # not_cheapest_hours, the hour is / is not among the hours the scheduler chose.
 # held_off (either mode): the schedule says on but power limiting keeps it off.
+# window_minimum / window_maximum (price_limit mode): the price rule alone says
+# off / on, but the appliance's day or night window minimum / maximum overrides.
 StateReason = Literal[
-    "within_limit", "above_limit", "cheapest_hours", "not_cheapest_hours", "held_off"
+    "within_limit",
+    "above_limit",
+    "cheapest_hours",
+    "not_cheapest_hours",
+    "held_off",
+    "window_minimum",
+    "window_maximum",
+]
+# Window limits that cannot all be met (backend/scheduler.py): minimums above
+# hours_per_day (minimums win), caps below it (caps win), or a minimum larger
+# than its window (the window is filled).
+ScheduleWarning = Literal[
+    "minimums_exceed_total", "caps_below_total", "minimum_exceeds_window"
 ]
 LogLevel = Literal["DEBUG", "INFO", "SUCCESS", "WARNING", "ERROR", "CRITICAL"]
 LogCategory = Literal["SWITCH", "SYSTEM", "TIBBER", "OTHER"]
@@ -88,13 +102,41 @@ class ModeFields(BaseModel):
         default=0.5,
         ge=0,
         le=1,
-        description="cheapest_hours only: 0 = the cheapest hours, 1 = evenly spread",
+        description="cheapest_hours only: 0 = the cheapest hours, 1 = evenly "
+        "spread; with window limits it applies inside each window",
+    )
+    day_min_hours: int = Field(
+        default=0, ge=0, le=24, description="At least this many on-hours in the day"
+    )
+    day_max_hours: int | None = Field(
+        default=None,
+        ge=0,
+        le=24,
+        description="At most this many in the day; None = no cap",
+    )
+    night_min_hours: int = Field(
+        default=0,
+        ge=0,
+        le=24,
+        description="At least this many on-hours in the tariff's night window",
+    )
+    night_max_hours: int | None = Field(
+        default=None,
+        ge=0,
+        le=24,
+        description="At most this many at night; None = no cap",
     )
 
     @model_validator(mode="after")
     def hours_when_cheapest(self) -> "ModeFields":
         if self.mode == "cheapest_hours" and self.hours_per_day is None:
             raise ValueError("hours_per_day is required in cheapest_hours mode")
+        for low, high in (
+            (self.day_min_hours, self.day_max_hours),
+            (self.night_min_hours, self.night_max_hours),
+        ):
+            if high is not None and low > high:
+                raise ValueError("a window's minimum hours exceed its maximum")
         return self
 
 
@@ -113,11 +155,18 @@ class ApplianceSchedule(BaseModel):
     setpoint: float
     hours_per_day: int | None
     spread: float
+    day_min_hours: int
+    day_max_hours: int | None
+    night_min_hours: int
+    night_max_hours: int | None
     cutoff: float | None = Field(
         description="Price at the appliance's limit for the day, øre/kWh; "
         "None in cheapest_hours mode"
     )
     hours: list[bool] = Field(description="Scheduled on/off per hour")
+    warnings: list[ScheduleWarning] = Field(
+        description="Window limits that could not all be met on this day"
+    )
     current: CurrentState | None = Field(description="Only for today")
 
 
@@ -151,6 +200,7 @@ class PreviewResponse(BaseModel):
     published: bool
     hours: list[bool]
     summary: PreviewSummary
+    warnings: list[ScheduleWarning]
 
 
 # Settings --------------------------------------------------------------------

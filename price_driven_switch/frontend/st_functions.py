@@ -271,13 +271,22 @@ def appliances_from_editor(df: pd.DataFrame) -> dict[str, dict[str, Any]]:
 
     Appliances in different modes have different keys (HoursPerDay only in
     cheapest_hours), so the frame holds NaN where a key is missing; NaN must not
-    be written to settings.toml. HoursPerDay comes back as a float column.
+    be written to settings.toml. HoursPerDay and the day/night window limits
+    come back as float columns.
     """
+    int_keys = (
+        "HoursPerDay",
+        "DayMinHours",
+        "DayMaxHours",
+        "NightMinHours",
+        "NightMaxHours",
+    )
     appliances: dict[str, dict[str, Any]] = {}
     for name, row in df.to_dict(orient="index").items():
         cleaned = {key: value for key, value in row.items() if not pd.isna(value)}
-        if "HoursPerDay" in cleaned:
-            cleaned["HoursPerDay"] = int(cleaned["HoursPerDay"])
+        for key in int_keys:
+            if key in cleaned:
+                cleaned[key] = int(cleaned[key])
         appliances[str(name)] = cleaned
     return appliances
 

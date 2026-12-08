@@ -161,6 +161,24 @@ def get_active_tariff(moment: datetime, grid_rent_config: dict) -> dict:
     return active
 
 
+def night_window_hours(
+    day: date, grid_rent_config: dict, hours: int = 24
+) -> list[bool]:
+    """Per hour of `day`: in the active tariff's night window (clock hours).
+
+    These are the scheduling windows for per-appliance day/night hour limits
+    (PDS-051). Weekends and holidays charge the night rate all day but do not
+    move the windows, so a day minimum stays meaningful on a Saturday.
+    """
+    tariff = get_active_tariff(
+        datetime.combine(day, datetime.min.time()), grid_rent_config
+    )
+    return [
+        is_night_time(hour % 24, tariff["NightStart"], tariff["NightEnd"])
+        for hour in range(hours)
+    ]
+
+
 def get_grid_rent_rate(date: datetime, grid_rent_config: dict) -> float:
     """
     Get the grid rent rate for a specific date and time.
