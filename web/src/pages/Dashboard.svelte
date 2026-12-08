@@ -1,11 +1,13 @@
 <!-- Dashboard (docs/design/README.md, "Dashboard"): price source, the price
      now, the power budget, the hour chart and the appliances now. Live power is
      polled every 10 s and paused while the tab is hidden; prices are refetched
-     when the hour changes and after ~13:30 until tomorrow is published. -->
+     when the hour changes and after ~13:30 until tomorrow is published.
+     Without a Tibber token the connect screen takes its place (first run). -->
 <script lang="ts">
   import { onMount } from "svelte";
   import { api, type ApiClient, type Schemas } from "../api/client";
   import Banner from "../components/ui/Banner.svelte";
+  import Connect from "./Connect.svelte";
   import HourChart from "../components/ui/HourChart.svelte";
   import Pill from "../components/ui/Pill.svelte";
   import SegmentedControl from "../components/ui/SegmentedControl.svelte";
@@ -48,6 +50,8 @@
   let lastPrices = new Date();
   let desktop = $state(false);
 
+  // $derived.by: a closure, so TypeScript does not narrow `status` to null here.
+  const noToken = $derived.by(() => status?.tibber_api.state === "no_token");
   const today = $derived(prices.today);
   const nowHour = $derived(clock.getHours());
   const source: Source = $derived(pendingSource ?? today?.price_source ?? "spot");
@@ -122,6 +126,11 @@
     }
   }
 
+  async function connected() {
+    await loadStatus();
+    await Promise.all([loadPrices(), loadSettings()]);
+  }
+
   function tick() {
     clock = new Date();
     if (document.hidden) return;
@@ -161,6 +170,9 @@
     a.current?.reason === "held_off" ? "held" : a.current?.on ? "on" : "off";
 </script>
 
+{#if noToken}
+  <Connect {client} onconnected={connected} />
+{:else}
 <div class="dash">
   <h1 class="sr-only">{strings.pages.dashboard}</h1>
 
@@ -187,7 +199,10 @@
           <Skeleton height="1rem" width="50%" />
         {/if}
       {:else if nowPrice && nowTier}
-        <p class="eyebrow">{t.hero.total}</p>
+        <p class="eyebrow">
+          {t.hero.total}
+          {#if today.stale}<span class="stale-tag">{t.hero.stale}</span>{/if}
+        </p>
         <p class="price">
           <span class="value">{Math.round(nowPrice.total)}</span>
           <span class="unit">{t.hero.unit}</span>
@@ -344,6 +359,7 @@
     {/if}
   </section>
 </div>
+{/if}
 
 <style>
   .dash {
@@ -438,8 +454,24 @@
     font-variant-numeric: tabular-nums;
   }
 
+  /* Stale prices: dimmed value, a written "Stale" label and a dashed
+     outline, so the state is not carried by colour alone. */
+  .hero.stale {
+    border: 1px dashed var(--warn);
+  }
+
   .stale .value {
     opacity: 0.55;
+  }
+
+  .stale-tag {
+    margin-left: 8px;
+    padding: 0 8px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--warn);
+    border: 1px dashed var(--warn);
+    border-radius: var(--radius-pill);
   }
 
   .unit {

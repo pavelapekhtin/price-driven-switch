@@ -67,7 +67,9 @@ function schedule(apps = [appliance("Heater", true), appliance("Boiler", false)]
   return { date: DATE, day: "today", published: true, appliances: apps };
 }
 
-function status(over: { power_w?: number | null; connected?: boolean; enabled?: boolean } = {}) {
+function status(
+  over: { power_w?: number | null; connected?: boolean; enabled?: boolean; token?: boolean } = {},
+) {
   return {
     last_decision_at: `${DATE}T14:00:00`,
     power: {
@@ -84,8 +86,8 @@ function status(over: { power_w?: number | null; connected?: boolean; enabled?: 
       reading_age_s: 3,
     },
     tibber_api: {
-      state: "ok",
-      token_configured: true,
+      state: over.token === false ? "no_token" : "ok",
+      token_configured: over.token ?? true,
       today_prices: true,
       tomorrow_prices: true,
       prices_fetched_at: null,
@@ -256,6 +258,9 @@ describe("Dashboard", () => {
     render(Dashboard, { props: { client } });
     expect(await screen.findByText(s.stale.title)).toBeTruthy();
     expect(screen.getByText(s.stale.message("13:21"))).toBeTruthy();
+    const hero = await loaded();
+    expect(hero.classList.contains("stale")).toBe(true);
+    expect(hero.textContent).toContain(s.hero.stale);
     const before = calls(fetch, "/api/ui/prices");
     await fireEvent.click(screen.getByRole("button", { name: s.stale.retry }));
     await waitFor(() => expect(calls(fetch, "/api/ui/prices")).toBeGreaterThan(before));
@@ -303,5 +308,43 @@ describe("Dashboard", () => {
     await waitFor(() =>
       expect(calls(fetch, "/api/ui/prices?day=today")).toBeGreaterThan(start),
     );
+  });
+
+  it("shows the connect screen on first run without a token", async () => {
+    let token = false;
+    const { client, fetch } = fakeApi({
+      "GET /api/ui/status": () => status({ token }),
+      "PUT /api/ui/settings/tibber-token": () => {
+        token = true;
+        return { token_configured: true, valid: true, restart_required: false };
+      },
+    });
+    render(Dashboard, { props: { client } });
+    expect(await screen.findByRole("heading", { name: strings.connect.title })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: s.hero.label })).toBeNull();
+
+    const before = calls(fetch, "/api/ui/prices");
+    await fireEvent.input(screen.getByLabelText(strings.connect.tokenLabel), {
+      target: { value: "abc" },
+    });
+    await fireEvent.click(screen.getByRole("button", { name: strings.connect.save }));
+    await loaded();
+    expect(screen.queryByRole("heading", { name: strings.connect.title })).toBeNull();
+    expect(calls(fetch, "/api/ui/prices")).toBeGreaterThan(before);
+  });
+
+  it("keeps the connect screen with a clear message when Tibber rejects the token", async () => {
+    const { client } = fakeApi({
+      "GET /api/ui/status": () => status({ token: false }),
+      "PUT /api/ui/settings/tibber-token": () =>
+        new Response(JSON.stringify({ detail: "Tibber rejected the token" }), { status: 422 }),
+    });
+    render(Dashboard, { props: { client } });
+    await fireEvent.input(await screen.findByLabelText(strings.connect.tokenLabel), {
+      target: { value: "bad" },
+    });
+    await fireEvent.click(screen.getByRole("button", { name: strings.connect.save }));
+    expect((await screen.findByRole("alert")).textContent).toContain(strings.connect.rejected);
+    expect(screen.getByRole("heading", { name: strings.connect.title })).toBeTruthy();
   });
 });
