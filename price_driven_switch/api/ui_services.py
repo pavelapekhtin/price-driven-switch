@@ -261,6 +261,17 @@ def _current_state(
     )
 
 
+def mode_cutoff(
+    fields: s.ModeFields, totals: list[float], prices: Prices
+) -> float | None:
+    """Price at the setpoint for the day in øre/kWh; None in cheapest_hours
+    mode or without prices."""
+    if not totals or fields.mode != "price_limit":
+        return None
+    threshold = prices.get_price_of_the_offset(totals, fields.setpoint)
+    return round(threshold * 100, 4)
+
+
 def build_schedule(
     api_dict: dict, settings: dict[str, Any], day: s.Day, state: AppState
 ) -> s.ScheduleResponse:
@@ -276,10 +287,7 @@ def build_schedule(
         fields = mode_fields(appliance)
         plan = mode_plan(fields, totals, night)
         hours = plan.hours
-        cutoff = None
-        if totals and fields.mode == "price_limit":
-            threshold = prices.get_price_of_the_offset(totals, fields.setpoint)
-            cutoff = round(threshold * 100, 4)
+        cutoff = mode_cutoff(fields, totals, prices)
         current = None
         if day == "today" and hours:
             tomorrow_hours = mode_hours(fields, tomorrow_totals, tomorrow_night)
@@ -324,6 +332,7 @@ def build_preview(
             longest_break=summary.longest_break,
         ),
         warnings=list(plan.warnings),
+        cutoff=mode_cutoff(request, totals, Prices(api_dict, settings=settings)),
     )
 
 

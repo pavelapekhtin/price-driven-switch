@@ -3,6 +3,7 @@
   import Page from "./components/Page.svelte";
   import Status from "./pages/Status.svelte";
   import Settings from "./pages/Settings.svelte";
+  import Appliance from "./pages/Appliance.svelte";
   import { parseHash, section, type Route } from "./router";
   import { strings } from "./strings";
   import {
@@ -66,6 +67,10 @@
         <Status />
       {:else if route.name === "settings"}
         <Settings />
+      {:else if route.name === "appliance"}
+        {#key route.params.name}
+          <Appliance name={route.params.name} />
+        {/key}
       {:else}
         <p>{strings.placeholder}</p>
       {/if}

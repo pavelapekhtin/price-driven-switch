@@ -693,6 +693,18 @@
       },
       "PreviewResponse": {
         "properties": {
+          "cutoff": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Price at the draft setpoint for the day, \u00f8re/kWh; None in cheapest_hours mode or without prices",
+            "title": "Cutoff"
+          },
           "date": {
             "format": "date",
             "title": "Date",
@@ -739,7 +751,8 @@
           "published",
           "hours",
           "summary",
-          "warnings"
+          "warnings",
+          "cutoff"
         ],
         "title": "PreviewResponse",
         "type": "object"

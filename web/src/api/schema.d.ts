@@ -707,6 +707,11 @@ export interface components {
         /** PreviewResponse */
         PreviewResponse: {
             /**
+             * Cutoff
+             * @description Price at the draft setpoint for the day, øre/kWh; None in cheapest_hours mode or without prices
+             */
+            cutoff: number | null;
+            /**
              * Date
              * Format: date
              */
