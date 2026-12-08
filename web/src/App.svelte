@@ -1,6 +1,7 @@
 <script lang="ts">
   import Nav from "./components/Nav.svelte";
   import Page from "./components/Page.svelte";
+  import Status from "./pages/Status.svelte";
   import { parseHash, section, type Route } from "./router";
   import { strings } from "./strings";
   import {
@@ -60,6 +61,8 @@
         {/await}
       {:else if route.name === "not-found" || route.name === "dev"}
         <p>{strings.notFoundBody}</p>
+      {:else if route.name === "status"}
+        <Status />
       {:else}
         <p>{strings.placeholder}</p>
       {/if}
