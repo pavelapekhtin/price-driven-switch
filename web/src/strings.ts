@@ -107,7 +107,7 @@ export const strings = {
       day: "Day rate",
       night: "Night rate",
       state: { past: "Past", current: "In force", future: "Upcoming" },
-      pastNote: "Past dates keep their old rates, so this period can no longer be edited.",
+      pastNote: "This period has ended. You can correct its rates, but doing so changes how earlier prices are shown. Its dates and night hours are locked.",
       add: "Add tariff period",
       remove: "Remove period",
       removeLabel: "Remove the period from {date}",

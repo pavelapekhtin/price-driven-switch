@@ -1,7 +1,8 @@
 <!-- Grid-rent tariff as dated periods (PDS-036). The base tariff (the flat
-     settings.toml layout) shows as the earliest period. Periods that a later
-     one has replaced are locked so past dates keep their rates; a period in
-     force keeps its start date; upcoming periods can be removed. -->
+     settings.toml layout) shows as the earliest period. Rates of every period
+     stay editable so a wrong rate can be corrected; past periods keep their
+     start date and night hours, a period in force keeps its start date, and
+     only upcoming periods can be removed. -->
 <script lang="ts">
   import { untrack } from "svelte";
   import type { ApiClient, Schemas } from "../../api/client";
@@ -56,7 +57,7 @@
   }
 </script>
 
-{#snippet seasons(rates: { jan_mar: Rates; apr_dec: Rates }, locked: boolean)}
+{#snippet seasons(rates: { jan_mar: Rates; apr_dec: Rates })}
   {#each [["jan_mar", t.janMar], ["apr_dec", t.aprDec]] as const as [key, label] (key)}
     <div class="season">
       <span class="season-title">{label}</span>
@@ -64,7 +65,6 @@
         <NumberField
           label={t.day}
           value={rates[key].day}
-          disabled={locked}
           onchange={(n) => {
             rates[key].day = n;
             edited();
@@ -73,7 +73,6 @@
         <NumberField
           label={t.night}
           value={rates[key].night}
-          disabled={locked}
           onchange={(n) => {
             rates[key].night = n;
             edited();
@@ -95,7 +94,7 @@
     </legend>
     <p class="mut">{t.baseNight}</p>
     {#if baseState === "past"}<p class="mut">{t.pastNote}</p>{/if}
-    {@render seasons(value.base, baseState === "past")}
+    {@render seasons(value.base)}
   </fieldset>
 
   {#each value.periods as period, index}
@@ -146,7 +145,7 @@
           }}
         />
       </div>
-      {@render seasons(period, state === "past")}
+      {@render seasons(period)}
       {#if state === "future"}
         <button
           type="button"
