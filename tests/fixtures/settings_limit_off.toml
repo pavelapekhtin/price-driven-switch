@@ -1,0 +1,9 @@
+# A settings.toml written before PDS-068: limiting off, no PowerBudget key.
+[Appliances."Boiler 1"]
+Setpoint = 1
+Power = 1.5
+Priority = 1
+
+[Settings]
+MaxPower = 0.0
+Timezone = "Europe/Oslo"

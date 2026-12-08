@@ -1,18 +1,21 @@
 from collections.abc import Hashable
+from datetime import datetime
 from typing import Any, Protocol
 
 import pandas as pd
 from fastapi import HTTPException
 
-from price_driven_switch.api.state import AppState
+from price_driven_switch.api.state import AppState, LimitingEvent
 from price_driven_switch.backend.logging_utils import (
     log_switch_decision_summary,
     structured_logger,
 )
+from price_driven_switch.backend.overrides import OverrideStore
 from price_driven_switch.backend.price_file import PriceFile
 from price_driven_switch.backend.prices import Prices
 from price_driven_switch.backend.switch_logic import (
     limit_power,
+    needs_day_prices,
     set_price_only_based_states,
 )
 
@@ -21,15 +24,27 @@ class PowerReader(Protocol):
     power_reading: int
 
 
-async def offset_now() -> float:
-    return Prices(await PriceFile().load_prices()).offset_now
-
-
 async def price_only_switch_states(
     settings: dict[str, Any], state: AppState
 ) -> pd.DataFrame:
-    current_offset = await offset_now()
-    result = set_price_only_based_states(settings=settings, offset_now=current_offset)
+    """Each appliance's state from its mode alone, before power limiting.
+
+    Today's total prices are loaded only when an appliance needs
+    them (cheapest_hours, or day/night limits); otherwise the current offset.
+    Today's manual hour overrides (config/overrides.json) replace the mode's
+    value; power limiting runs after this.
+    """
+    price_dict = await PriceFile().load_prices()
+    current_offset = Prices(price_dict).offset_now
+    today_prices = None
+    if any(needs_day_prices(a) for a in settings["Appliances"].values()):
+        today_prices = Prices(price_dict, settings=settings).today_prices
+    result = set_price_only_based_states(
+        settings=settings,
+        offset_now=current_offset,
+        today_prices=today_prices,
+        overrides=OverrideStore().day_all(datetime.now().date()),
+    )
     # Store offset for logging context
     state.last_price_offset = current_offset
     return result
@@ -61,6 +76,10 @@ def limit_and_record(
     current_power_limit = power_limit(settings)
     current_offset = state.last_price_offset
 
+    # limit_power may switch rows of price_states off in place; note first
+    # which appliances the price rule wanted on.
+    price_on = [str(name) for name, row in price_states.iterrows() if bool(row["on"])]
+
     with state.switch_states_lock:
         if log_start:
             # Log start of decision process
@@ -85,7 +104,32 @@ def limit_and_record(
         )
 
         state.previous_switch_states = limited_states
+        record_decision(state, price_on, limited_states, power_reading, settings)
         return limited_states
+
+
+def record_decision(
+    state: AppState,
+    price_on: list[str],
+    limited_states: pd.DataFrame,
+    power_reading: int,
+    settings: dict[str, Any],
+) -> None:
+    """Remember when the last decision ran and what power limiting held off."""
+    now = datetime.now()
+    state.last_decision_at = now
+    held_off = [
+        name
+        for name in price_on
+        if name in limited_states.index and not bool(limited_states.at[name, "on"])
+    ]
+    if held_off:
+        state.last_limiting_event = LimitingEvent(
+            at=now,
+            power_w=int(power_reading),
+            budget_kw=float(power_limit(settings)),
+            held_off=held_off,
+        )
 
 
 def create_on_status_dict(switches_df: pd.DataFrame) -> dict[Hashable | None, int]:

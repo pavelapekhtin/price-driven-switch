@@ -1,0 +1,95 @@
+/*
+ * Design tokens for the Price Driven Switch frontend.
+ * Source: the PDS-037 design session. See README.md in this folder.
+ *
+ * Light is the default; dark applies with [data-theme="dark"] or, when no
+ * explicit choice is stored, with prefers-color-scheme: dark.
+ */
+
+:root {
+  /* Surfaces and text */
+  --bg: #f4f3ee;
+  --card: #ffffff;
+  --ink: #15181e;
+  --mut: #585d66; /* muted text, 4.5:1 or better on --bg and --card */
+  --line: #dad8d0;
+
+  /* Price tiers (differ in lightness as well as hue) */
+  --cheap: #2f78a0;
+  --norm: #a3a7ae;
+  --exp: #b03a12;
+  --tier-on-cheap: #ffffff; /* text on a cheap chip */
+  --tier-on-norm: #15181e;
+  --tier-on-exp: #ffffff;
+
+  /* Appliance state */
+  --on: #17785a;
+  --onink: #ffffff; /* text on --on */
+  --offl: #9da2ab; /* off line, outlines of controls */
+
+  /* Hour columns: alternating tint per hour, stronger tint for night */
+  --z1: #ffffff;
+  --z2: #f1efe8;
+  --n1: #e4e9f5;
+  --n2: #d3dbee;
+
+  /* Warnings (always paired with text, never colour alone) */
+  --warn: #8a4b00;
+
+  /* Type */
+  --font: "Inter", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  /* Shape and spacing */
+  --radius-card: 16px;
+  --radius-control: 12px;
+  --radius-pill: 999px;
+  --gap-page: 14px;
+  --hit: 44px; /* minimum touch target */
+}
+
+:root[data-theme="dark"] {
+  --bg: #0f1216;
+  --card: #181c22;
+  --ink: #f0efea;
+  --mut: #a3a8b1;
+  --line: #2d333c;
+  --cheap: #5aa9d3;
+  --norm: #7c828c;
+  --exp: #e8764a;
+  --on: #4cc9a0;
+  --onink: #06261c;
+  --offl: #6a717d;
+  --z1: #181c22;
+  --z2: #20252d;
+  --n1: #222b42;
+  --n2: #2b3756;
+  --warn: #f0b35a;
+  --tier-on-cheap: #0f1216; /* dark text keeps chips above 4.5:1 */
+  --tier-on-norm: #0f1216;
+  --tier-on-exp: #0f1216;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1216;
+    --card: #181c22;
+    --ink: #f0efea;
+    --mut: #a3a8b1;
+    --line: #2d333c;
+    --cheap: #5aa9d3;
+    --norm: #7c828c;
+    --exp: #e8764a;
+    --on: #4cc9a0;
+    --onink: #06261c;
+    --offl: #6a717d;
+    --z1: #181c22;
+    --z2: #20252d;
+    --n1: #222b42;
+    --n2: #2b3756;
+    --warn: #f0b35a;
+    --tier-on-cheap: #0f1216; /* dark text keeps chips above 4.5:1 */
+    --tier-on-norm: #0f1216;
+    --tier-on-exp: #0f1216;
+  }
+}

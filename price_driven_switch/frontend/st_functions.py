@@ -266,8 +266,33 @@ def change_df_state(df: pd.DataFrame) -> None:
     st.session_state["appliance_editor"] = df
 
 
+def appliances_from_editor(df: pd.DataFrame) -> dict[str, dict[str, Any]]:
+    """Appliances dict from the editor frame, without blank cells.
+
+    Appliances in different modes have different keys (HoursPerDay only in
+    cheapest_hours), so the frame holds NaN where a key is missing; NaN must not
+    be written to settings.toml. HoursPerDay and the day/night window limits
+    come back as float columns.
+    """
+    int_keys = (
+        "HoursPerDay",
+        "DayMinHours",
+        "DayMaxHours",
+        "NightMinHours",
+        "NightMaxHours",
+    )
+    appliances: dict[str, dict[str, Any]] = {}
+    for name, row in df.to_dict(orient="index").items():
+        cleaned = {key: value for key, value in row.items() if not pd.isna(value)}
+        for key in int_keys:
+            if key in cleaned:
+                cleaned[key] = int(cleaned[key])
+        appliances[str(name)] = cleaned
+    return appliances
+
+
 def save_appliances(df: pd.DataFrame) -> None:
-    edited_appliances_dict = df.to_dict(orient="index")
+    edited_appliances_dict = appliances_from_editor(df)
 
     new_settings = load_settings_file().copy()
     new_settings["Appliances"] = edited_appliances_dict

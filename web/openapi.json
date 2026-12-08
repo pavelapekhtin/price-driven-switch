@@ -1,0 +1,2519 @@
+{
+  "components": {
+    "schemas": {
+      "ApplianceList": {
+        "properties": {
+          "appliances": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Appliances",
+            "type": "array"
+          }
+        },
+        "required": [
+          "appliances"
+        ],
+        "title": "ApplianceList",
+        "type": "object"
+      },
+      "ApplianceOverrides": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "today": {
+            "$ref": "#/components/schemas/DayOverrides"
+          },
+          "tomorrow": {
+            "$ref": "#/components/schemas/DayOverrides"
+          }
+        },
+        "required": [
+          "name",
+          "today",
+          "tomorrow"
+        ],
+        "title": "ApplianceOverrides",
+        "type": "object"
+      },
+      "ApplianceSchedule": {
+        "properties": {
+          "current": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CurrentState"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only for today"
+          },
+          "cutoff": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Price at the appliance's limit for the day, \u00f8re/kWh; None in cheapest_hours mode",
+            "title": "Cutoff"
+          },
+          "day_max_hours": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day Max Hours"
+          },
+          "day_min_hours": {
+            "title": "Day Min Hours",
+            "type": "integer"
+          },
+          "forced": {
+            "description": "Manual override per hour; None where the mode decides",
+            "items": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "on",
+                    "off"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Forced",
+            "type": "array"
+          },
+          "hours": {
+            "description": "Scheduled on/off per hour, manual overrides applied",
+            "items": {
+              "type": "boolean"
+            },
+            "title": "Hours",
+            "type": "array"
+          },
+          "hours_per_day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hours Per Day"
+          },
+          "mode": {
+            "enum": [
+              "price_limit",
+              "cheapest_hours"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "night_max_hours": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Night Max Hours"
+          },
+          "night_min_hours": {
+            "title": "Night Min Hours",
+            "type": "integer"
+          },
+          "setpoint": {
+            "title": "Setpoint",
+            "type": "number"
+          },
+          "spread": {
+            "title": "Spread",
+            "type": "number"
+          },
+          "warnings": {
+            "description": "Window limits that could not all be met on this day",
+            "items": {
+              "enum": [
+                "minimums_exceed_total",
+                "caps_below_total",
+                "minimum_exceeds_window"
+              ],
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "mode",
+          "setpoint",
+          "hours_per_day",
+          "spread",
+          "day_min_hours",
+          "day_max_hours",
+          "night_min_hours",
+          "night_max_hours",
+          "cutoff",
+          "hours",
+          "forced",
+          "warnings",
+          "current"
+        ],
+        "title": "ApplianceSchedule",
+        "type": "object"
+      },
+      "ApplianceSettings": {
+        "properties": {
+          "day_max_hours": {
+            "anyOf": [
+              {
+                "maximum": 24.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "At most this many in the day; None = no cap",
+            "title": "Day Max Hours"
+          },
+          "day_min_hours": {
+            "default": 0,
+            "description": "At least this many on-hours in the day",
+            "maximum": 24.0,
+            "minimum": 0.0,
+            "title": "Day Min Hours",
+            "type": "integer"
+          },
+          "hours_per_day": {
+            "anyOf": [
+              {
+                "maximum": 24.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "On-hours per day; required in cheapest_hours, else ignored",
+            "title": "Hours Per Day"
+          },
+          "mode": {
+            "default": "price_limit",
+            "enum": [
+              "price_limit",
+              "cheapest_hours"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "name": {
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "night_max_hours": {
+            "anyOf": [
+              {
+                "maximum": 24.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "At most this many at night; None = no cap",
+            "title": "Night Max Hours"
+          },
+          "night_min_hours": {
+            "default": 0,
+            "description": "At least this many on-hours in the tariff's night window",
+            "maximum": 24.0,
+            "minimum": 0.0,
+            "title": "Night Min Hours",
+            "type": "integer"
+          },
+          "power_kw": {
+            "minimum": 0.0,
+            "title": "Power Kw",
+            "type": "number"
+          },
+          "priority": {
+            "description": "1 is switched off first when limiting",
+            "minimum": 1.0,
+            "title": "Priority",
+            "type": "integer"
+          },
+          "setpoint": {
+            "description": "Share of the day's price range; ignored in cheapest_hours",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Setpoint",
+            "type": "number"
+          },
+          "spread": {
+            "default": 0.5,
+            "description": "cheapest_hours only: 0 = the cheapest hours, 1 = evenly spread; with window limits it applies inside each window",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Spread",
+            "type": "number"
+          }
+        },
+        "required": [
+          "setpoint",
+          "name",
+          "power_kw",
+          "priority"
+        ],
+        "title": "ApplianceSettings",
+        "type": "object"
+      },
+      "CurrentState": {
+        "properties": {
+          "next_change": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Start of the next hour whose scheduled state differs",
+            "title": "Next Change"
+          },
+          "on": {
+            "description": "State after power limiting (last decision)",
+            "title": "On",
+            "type": "boolean"
+          },
+          "price_on": {
+            "description": "State the mode's schedule alone gives",
+            "title": "Price On",
+            "type": "boolean"
+          },
+          "reason": {
+            "enum": [
+              "within_limit",
+              "above_limit",
+              "cheapest_hours",
+              "not_cheapest_hours",
+              "held_off",
+              "window_minimum",
+              "window_maximum",
+              "forced_on",
+              "forced_off"
+            ],
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "on",
+          "price_on",
+          "reason",
+          "next_change"
+        ],
+        "title": "CurrentState",
+        "type": "object"
+      },
+      "DayOverrides": {
+        "properties": {
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "day": {
+            "enum": [
+              "today",
+              "tomorrow"
+            ],
+            "title": "Day",
+            "type": "string"
+          },
+          "hours": {
+            "description": "Forced hours, in order",
+            "items": {
+              "$ref": "#/components/schemas/HourOverride"
+            },
+            "title": "Hours",
+            "type": "array"
+          }
+        },
+        "required": [
+          "day",
+          "date",
+          "hours"
+        ],
+        "title": "DayOverrides",
+        "type": "object"
+      },
+      "GridRates": {
+        "properties": {
+          "day": {
+            "minimum": 0.0,
+            "title": "Day",
+            "type": "number"
+          },
+          "night": {
+            "minimum": 0.0,
+            "title": "Night",
+            "type": "number"
+          }
+        },
+        "required": [
+          "day",
+          "night"
+        ],
+        "title": "GridRates",
+        "type": "object"
+      },
+      "GridRentSettings": {
+        "properties": {
+          "base": {
+            "$ref": "#/components/schemas/SeasonRates",
+            "description": "Tariff before the first period (night 22-06)"
+          },
+          "periods": {
+            "items": {
+              "$ref": "#/components/schemas/TariffPeriod"
+            },
+            "title": "Periods",
+            "type": "array"
+          }
+        },
+        "required": [
+          "base",
+          "periods"
+        ],
+        "title": "GridRentSettings",
+        "type": "object"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "HourOverride": {
+        "properties": {
+          "hour": {
+            "description": "Position in the day's hourly price list (the clock hour except on DST days, which have 23 or 25 positions)",
+            "maximum": 24.0,
+            "minimum": 0.0,
+            "title": "Hour",
+            "type": "integer"
+          },
+          "state": {
+            "enum": [
+              "on",
+              "off"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "hour",
+          "state"
+        ],
+        "title": "HourOverride",
+        "type": "object"
+      },
+      "HourPrice": {
+        "properties": {
+          "energy": {
+            "description": "Energy price (spot or Norgespris), \u00f8re/kWh",
+            "title": "Energy",
+            "type": "number"
+          },
+          "grid_rate": {
+            "description": "Grid rate that applies (weekends and holidays: night)",
+            "enum": [
+              "day",
+              "night"
+            ],
+            "title": "Grid Rate",
+            "type": "string"
+          },
+          "grid_rent": {
+            "description": "Grid-rent rate for the hour, \u00f8re/kWh, whether or not included",
+            "title": "Grid Rent",
+            "type": "number"
+          },
+          "hour": {
+            "title": "Hour",
+            "type": "integer"
+          },
+          "night": {
+            "description": "Hour falls in the tariff's night window",
+            "title": "Night",
+            "type": "boolean"
+          },
+          "start": {
+            "format": "date-time",
+            "title": "Start",
+            "type": "string"
+          },
+          "total": {
+            "description": "Price the switch logic uses: energy plus grid rent when include_grid_rent, otherwise energy; \u00f8re/kWh",
+            "title": "Total",
+            "type": "number"
+          }
+        },
+        "required": [
+          "hour",
+          "start",
+          "energy",
+          "grid_rent",
+          "total",
+          "night",
+          "grid_rate"
+        ],
+        "title": "HourPrice",
+        "type": "object"
+      },
+      "LimitingEventOut": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "budget_kw": {
+            "title": "Budget Kw",
+            "type": "number"
+          },
+          "held_off": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Held Off",
+            "type": "array"
+          },
+          "power_w": {
+            "title": "Power W",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "at",
+          "power_w",
+          "budget_kw",
+          "held_off"
+        ],
+        "title": "LimitingEventOut",
+        "type": "object"
+      },
+      "LogLine": {
+        "properties": {
+          "category": {
+            "enum": [
+              "SWITCH",
+              "SYSTEM",
+              "TIBBER",
+              "OTHER"
+            ],
+            "title": "Category",
+            "type": "string"
+          },
+          "level": {
+            "title": "Level",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "time": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time"
+          }
+        },
+        "required": [
+          "time",
+          "level",
+          "category",
+          "message"
+        ],
+        "title": "LogLine",
+        "type": "object"
+      },
+      "LogsResponse": {
+        "properties": {
+          "file_found": {
+            "title": "File Found",
+            "type": "boolean"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/LogLine"
+            },
+            "title": "Lines",
+            "type": "array"
+          }
+        },
+        "required": [
+          "file_found",
+          "lines"
+        ],
+        "title": "LogsResponse",
+        "type": "object"
+      },
+      "NightWindow": {
+        "properties": {
+          "end": {
+            "title": "End",
+            "type": "integer"
+          },
+          "start": {
+            "title": "Start",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "start",
+          "end"
+        ],
+        "title": "NightWindow",
+        "type": "object"
+      },
+      "OverrideRequest": {
+        "properties": {
+          "state": {
+            "description": "Force the hour on or off, or auto to clear the override",
+            "enum": [
+              "on",
+              "off",
+              "auto"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "title": "OverrideRequest",
+        "type": "object"
+      },
+      "PowerLimitSettings": {
+        "properties": {
+          "budget_kw": {
+            "minimum": 0.0,
+            "title": "Budget Kw",
+            "type": "number"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled",
+          "budget_kw"
+        ],
+        "title": "PowerLimitSettings",
+        "type": "object"
+      },
+      "PowerStatus": {
+        "properties": {
+          "budget_kw": {
+            "title": "Budget Kw",
+            "type": "number"
+          },
+          "headroom_w": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Headroom W"
+          },
+          "last_limiting_event": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LimitingEventOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "limiting_enabled": {
+            "title": "Limiting Enabled",
+            "type": "boolean"
+          },
+          "power_w": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Power W"
+          }
+        },
+        "required": [
+          "limiting_enabled",
+          "budget_kw",
+          "power_w",
+          "headroom_w",
+          "last_limiting_event"
+        ],
+        "title": "PowerStatus",
+        "type": "object"
+      },
+      "PreviewRequest": {
+        "description": "Draft appliance settings to preview; nothing is saved.",
+        "properties": {
+          "day": {
+            "default": "today",
+            "enum": [
+              "today",
+              "tomorrow"
+            ],
+            "title": "Day",
+            "type": "string"
+          },
+          "day_max_hours": {
+            "anyOf": [
+              {
+                "maximum": 24.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "At most this many in the day; None = no cap",
+            "title": "Day Max Hours"
+          },
+          "day_min_hours": {
+            "default": 0,
+            "description": "At least this many on-hours in the day",
+            "maximum": 24.0,
+            "minimum": 0.0,
+            "title": "Day Min Hours",
+            "type": "integer"
+          },
+          "hours_per_day": {
+            "anyOf": [
+              {
+                "maximum": 24.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "On-hours per day; required in cheapest_hours, else ignored",
+            "title": "Hours Per Day"
+          },
+          "mode": {
+            "default": "price_limit",
+            "enum": [
+              "price_limit",
+              "cheapest_hours"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "night_max_hours": {
+            "anyOf": [
+              {
+                "maximum": 24.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "At most this many at night; None = no cap",
+            "title": "Night Max Hours"
+          },
+          "night_min_hours": {
+            "default": 0,
+            "description": "At least this many on-hours in the tariff's night window",
+            "maximum": 24.0,
+            "minimum": 0.0,
+            "title": "Night Min Hours",
+            "type": "integer"
+          },
+          "overrides": {
+            "description": "Draft manual overrides for the day, applied over the mode",
+            "items": {
+              "$ref": "#/components/schemas/HourOverride"
+            },
+            "title": "Overrides",
+            "type": "array"
+          },
+          "setpoint": {
+            "default": 0.5,
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Setpoint",
+            "type": "number"
+          },
+          "spread": {
+            "default": 0.5,
+            "description": "cheapest_hours only: 0 = the cheapest hours, 1 = evenly spread; with window limits it applies inside each window",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Spread",
+            "type": "number"
+          }
+        },
+        "title": "PreviewRequest",
+        "type": "object"
+      },
+      "PreviewResponse": {
+        "properties": {
+          "cutoff": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Price at the draft setpoint for the day, \u00f8re/kWh; None in cheapest_hours mode or without prices",
+            "title": "Cutoff"
+          },
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "day": {
+            "enum": [
+              "today",
+              "tomorrow"
+            ],
+            "title": "Day",
+            "type": "string"
+          },
+          "forced": {
+            "description": "Draft manual override per hour; None where the mode decides",
+            "items": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "on",
+                    "off"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Forced",
+            "type": "array"
+          },
+          "hours": {
+            "items": {
+              "type": "boolean"
+            },
+            "title": "Hours",
+            "type": "array"
+          },
+          "published": {
+            "title": "Published",
+            "type": "boolean"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/PreviewSummary"
+          },
+          "warnings": {
+            "items": {
+              "enum": [
+                "minimums_exceed_total",
+                "caps_below_total",
+                "minimum_exceeds_window"
+              ],
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "day",
+          "date",
+          "published",
+          "hours",
+          "summary",
+          "warnings",
+          "cutoff",
+          "forced"
+        ],
+        "title": "PreviewResponse",
+        "type": "object"
+      },
+      "PreviewSummary": {
+        "properties": {
+          "average_on_price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "\u00f8re/kWh",
+            "title": "Average On Price"
+          },
+          "day_average_price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "\u00f8re/kWh",
+            "title": "Day Average Price"
+          },
+          "hours_on": {
+            "title": "Hours On",
+            "type": "integer"
+          },
+          "longest_break": {
+            "description": "Longest run of off-hours, the run across midnight counted as one (the plan repeats daily)",
+            "title": "Longest Break",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "hours_on",
+          "average_on_price",
+          "day_average_price",
+          "longest_break"
+        ],
+        "title": "PreviewSummary",
+        "type": "object"
+      },
+      "PriceSettings": {
+        "properties": {
+          "energy_source": {
+            "enum": [
+              "spot",
+              "norgespris"
+            ],
+            "title": "Energy Source",
+            "type": "string"
+          },
+          "include_grid_rent": {
+            "title": "Include Grid Rent",
+            "type": "boolean"
+          },
+          "norgespris_rate": {
+            "description": "\u00f8re/kWh",
+            "minimum": 0.0,
+            "title": "Norgespris Rate",
+            "type": "number"
+          }
+        },
+        "required": [
+          "include_grid_rent",
+          "norgespris_rate",
+          "energy_source"
+        ],
+        "title": "PriceSettings",
+        "type": "object"
+      },
+      "PricesResponse": {
+        "properties": {
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "day": {
+            "enum": [
+              "today",
+              "tomorrow"
+            ],
+            "title": "Day",
+            "type": "string"
+          },
+          "fetched_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fetched At"
+          },
+          "hours": {
+            "items": {
+              "$ref": "#/components/schemas/HourPrice"
+            },
+            "title": "Hours",
+            "type": "array"
+          },
+          "include_grid_rent": {
+            "title": "Include Grid Rent",
+            "type": "boolean"
+          },
+          "night_window": {
+            "$ref": "#/components/schemas/NightWindow"
+          },
+          "norgespris_rate": {
+            "title": "Norgespris Rate",
+            "type": "number"
+          },
+          "price_source": {
+            "enum": [
+              "spot",
+              "norgespris"
+            ],
+            "title": "Price Source",
+            "type": "string"
+          },
+          "published": {
+            "description": "Prices for this day are available",
+            "title": "Published",
+            "type": "boolean"
+          },
+          "stale": {
+            "description": "The price cache is not from today",
+            "title": "Stale",
+            "type": "boolean"
+          },
+          "tomorrow_published": {
+            "description": "Tibber has published tomorrow's spot prices",
+            "title": "Tomorrow Published",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "day",
+          "date",
+          "published",
+          "tomorrow_published",
+          "stale",
+          "fetched_at",
+          "price_source",
+          "norgespris_rate",
+          "include_grid_rent",
+          "night_window",
+          "hours"
+        ],
+        "title": "PricesResponse",
+        "type": "object"
+      },
+      "RootInfo": {
+        "properties": {
+          "endpoints": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Endpoints",
+            "type": "object"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message",
+          "endpoints"
+        ],
+        "title": "RootInfo",
+        "type": "object"
+      },
+      "ScheduleResponse": {
+        "properties": {
+          "appliances": {
+            "items": {
+              "$ref": "#/components/schemas/ApplianceSchedule"
+            },
+            "title": "Appliances",
+            "type": "array"
+          },
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "day": {
+            "enum": [
+              "today",
+              "tomorrow"
+            ],
+            "title": "Day",
+            "type": "string"
+          },
+          "published": {
+            "title": "Published",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "day",
+          "date",
+          "published",
+          "appliances"
+        ],
+        "title": "ScheduleResponse",
+        "type": "object"
+      },
+      "SeasonRates": {
+        "properties": {
+          "apr_dec": {
+            "$ref": "#/components/schemas/GridRates"
+          },
+          "jan_mar": {
+            "$ref": "#/components/schemas/GridRates"
+          }
+        },
+        "required": [
+          "jan_mar",
+          "apr_dec"
+        ],
+        "title": "SeasonRates",
+        "type": "object"
+      },
+      "SettingsResponse": {
+        "properties": {
+          "appliances": {
+            "items": {
+              "$ref": "#/components/schemas/ApplianceSettings"
+            },
+            "title": "Appliances",
+            "type": "array"
+          },
+          "grid_rent": {
+            "$ref": "#/components/schemas/GridRentSettings"
+          },
+          "power_limit": {
+            "$ref": "#/components/schemas/PowerLimitSettings"
+          },
+          "price": {
+            "$ref": "#/components/schemas/PriceSettings"
+          },
+          "tibber": {
+            "$ref": "#/components/schemas/TibberTokenStatus"
+          }
+        },
+        "required": [
+          "appliances",
+          "power_limit",
+          "price",
+          "grid_rent",
+          "tibber"
+        ],
+        "title": "SettingsResponse",
+        "type": "object"
+      },
+      "StatusResponse": {
+        "properties": {
+          "last_decision_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Decision At"
+          },
+          "power": {
+            "$ref": "#/components/schemas/PowerStatus"
+          },
+          "subscription": {
+            "$ref": "#/components/schemas/SubscriptionStatus"
+          },
+          "tibber_api": {
+            "$ref": "#/components/schemas/TibberApiStatus"
+          },
+          "tomorrow": {
+            "$ref": "#/components/schemas/TomorrowStatus"
+          }
+        },
+        "required": [
+          "tibber_api",
+          "subscription",
+          "power",
+          "tomorrow",
+          "last_decision_at"
+        ],
+        "title": "StatusResponse",
+        "type": "object"
+      },
+      "SubscriptionInfo": {
+        "properties": {
+          "power_reading": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Power Reading"
+          },
+          "subscription_status": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Subscription Status"
+          }
+        },
+        "required": [
+          "power_reading",
+          "subscription_status"
+        ],
+        "title": "SubscriptionInfo",
+        "type": "object"
+      },
+      "SubscriptionStatus": {
+        "properties": {
+          "connected": {
+            "title": "Connected",
+            "type": "boolean"
+          },
+          "last_reading_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Reading At"
+          },
+          "power_w": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Power W"
+          },
+          "reading_age_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reading Age S"
+          }
+        },
+        "required": [
+          "connected",
+          "power_w",
+          "last_reading_at",
+          "reading_age_s"
+        ],
+        "title": "SubscriptionStatus",
+        "type": "object"
+      },
+      "TariffPeriod": {
+        "properties": {
+          "apr_dec": {
+            "$ref": "#/components/schemas/GridRates"
+          },
+          "jan_mar": {
+            "$ref": "#/components/schemas/GridRates"
+          },
+          "night_end": {
+            "maximum": 23.0,
+            "minimum": 0.0,
+            "title": "Night End",
+            "type": "integer"
+          },
+          "night_start": {
+            "maximum": 23.0,
+            "minimum": 0.0,
+            "title": "Night Start",
+            "type": "integer"
+          },
+          "valid_from": {
+            "format": "date",
+            "title": "Valid From",
+            "type": "string"
+          }
+        },
+        "required": [
+          "valid_from",
+          "night_start",
+          "night_end",
+          "jan_mar",
+          "apr_dec"
+        ],
+        "title": "TariffPeriod",
+        "type": "object"
+      },
+      "TibberApiStatus": {
+        "properties": {
+          "prices_fetched_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prices Fetched At"
+          },
+          "state": {
+            "enum": [
+              "ok",
+              "stale",
+              "no_token"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "today_prices": {
+            "title": "Today Prices",
+            "type": "boolean"
+          },
+          "token_configured": {
+            "title": "Token Configured",
+            "type": "boolean"
+          },
+          "tomorrow_prices": {
+            "title": "Tomorrow Prices",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "state",
+          "token_configured",
+          "prices_fetched_at",
+          "today_prices",
+          "tomorrow_prices"
+        ],
+        "title": "TibberApiStatus",
+        "type": "object"
+      },
+      "TibberTokenStatus": {
+        "properties": {
+          "token_configured": {
+            "title": "Token Configured",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "token_configured"
+        ],
+        "title": "TibberTokenStatus",
+        "type": "object"
+      },
+      "TokenCheckRequest": {
+        "properties": {
+          "token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Token to check; omit to check the stored one",
+            "title": "Token"
+          }
+        },
+        "title": "TokenCheckRequest",
+        "type": "object"
+      },
+      "TokenCheckResult": {
+        "properties": {
+          "valid": {
+            "title": "Valid",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "valid"
+        ],
+        "title": "TokenCheckResult",
+        "type": "object"
+      },
+      "TokenReplaceRequest": {
+        "properties": {
+          "token": {
+            "minLength": 1,
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "title": "TokenReplaceRequest",
+        "type": "object"
+      },
+      "TokenReplaceResult": {
+        "properties": {
+          "restart_required": {
+            "description": "Whether the service must restart to use the new token; always false now that the token is applied live",
+            "title": "Restart Required",
+            "type": "boolean"
+          },
+          "token_configured": {
+            "title": "Token Configured",
+            "type": "boolean"
+          },
+          "valid": {
+            "title": "Valid",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "token_configured",
+          "valid",
+          "restart_required"
+        ],
+        "title": "TokenReplaceResult",
+        "type": "object"
+      },
+      "TomorrowStatus": {
+        "properties": {
+          "expected_at": {
+            "description": "When the service next fetches if tomorrow is missing",
+            "format": "date-time",
+            "title": "Expected At",
+            "type": "string"
+          },
+          "published": {
+            "title": "Published",
+            "type": "boolean"
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the cache picked up tomorrow's prices",
+            "title": "Published At"
+          }
+        },
+        "required": [
+          "published",
+          "published_at",
+          "expected_at"
+        ],
+        "title": "TomorrowStatus",
+        "type": "object"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "title": "FastAPI",
+    "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/": {
+      "get": {
+        "description": "Root endpoint providing API information.\n\nA browser (Accept: text/html) gets the built web UI instead, when the\nimage ships one; API clients keep the JSON payload.",
+        "operationId": "root__get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RootInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Root"
+      }
+    },
+    "/api/": {
+      "get": {
+        "operationId": "switch_states_api__get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "integer"
+                  },
+                  "title": "Response Switch States Api  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Switch States"
+      }
+    },
+    "/api/ui/logs": {
+      "get": {
+        "description": "The last `lines` log entries at `level` or above, filtered by category.",
+        "operationId": "logs_api_ui_logs_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "lines",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 3000,
+              "minimum": 1,
+              "title": "Lines",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "level",
+            "required": false,
+            "schema": {
+              "default": "INFO",
+              "enum": [
+                "DEBUG",
+                "INFO",
+                "SUCCESS",
+                "WARNING",
+                "ERROR",
+                "CRITICAL"
+              ],
+              "title": "Level",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "default": "ALL",
+              "enum": [
+                "ALL",
+                "SWITCH",
+                "SYSTEM",
+                "TIBBER",
+                "OTHER"
+              ],
+              "title": "Category",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Logs",
+        "tags": [
+          "ui"
+        ]
+      }
+    },
+    "/api/ui/overrides/{name}": {
+      "get": {
+        "description": "The appliance's forced hours for today and tomorrow.",
+        "operationId": "read_overrides_api_ui_overrides__name__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplianceOverrides"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read Overrides",
+        "tags": [
+          "ui"
+        ]
+      }
+    },
+    "/api/ui/overrides/{name}/{day}": {
+      "delete": {
+        "description": "Clear all of the appliance's forced hours for the day.",
+        "operationId": "clear_overrides_api_ui_overrides__name___day__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "day",
+            "required": true,
+            "schema": {
+              "enum": [
+                "today",
+                "tomorrow"
+              ],
+              "title": "Day",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplianceOverrides"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Clear Overrides",
+        "tags": [
+          "ui"
+        ]
+      }
+    },
+    "/api/ui/overrides/{name}/{day}/{hour}": {
+      "put": {
+        "description": "Force one hour on or off, or clear it with `auto`.\n\nToday's current and past hours return 422. Tomorrow can be set before its\nprices are published.",
+        "operationId": "set_override_api_ui_overrides__name___day___hour__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "day",
+            "required": true,
+            "schema": {
+              "enum": [
+                "today",
+                "tomorrow"
+              ],
+              "title": "Day",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "hour",
+            "required": true,
+            "schema": {
+              "title": "Hour",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OverrideRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplianceOverrides"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Override",
+        "tags": [
+          "ui"
+        ]
+      }
+    },
+    "/api/ui/prices": {
+      "get": {
+        "description": "Per-hour energy, grid rent and total for today or tomorrow, in \u00f8re/kWh.",
+        "operationId": "prices_api_ui_prices_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "day",
+            "required": false,
+            "schema": {
+              "default": "today",
+              "enum": [
+                "today",
+                "tomorrow"
+              ],
+              "title": "Day",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PricesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Prices",
+        "tags": [
+          "ui"
+        ]
+      }
+    },
+    "/api/ui/schedule": {
+      "get": {
+        "description": "Per-appliance on/off per hour; for today also the current state and reason.\n\nComputed on every request from the cached prices; it does not run or record\na switch decision.",
+        "operationId": "schedule_api_ui_schedule_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "day",
+            "required": false,
+            "schema": {
+              "default": "today",
+              "enum": [
+                "today",
+                "tomorrow"
+              ],
+              "title": "Day",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Schedule",
+        "tags": [
+          "ui"
+        ]
+      }
+    },
+    "/api/ui/schedule/preview": {
+      "post": {
+        "description": "On/off per hour and summary numbers for draft appliance settings.\n\nUses the server's scheduler and the day's cached prices. Saves nothing.",
+        "operationId": "preview_api_ui_schedule_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviewResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview",
+        "tags": [
+          "ui"
+        ]
+      }
+    },
+    "/api/ui/settings": {
+      "get": {
+        "description": "All settings the UI edits. The Tibber token is never included.",
+        "operationId": "read_settings_api_ui_settings_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Read Settings",
+        "tags": [
+          "ui"
+        ]
+      }
+    },
+    "/api/ui/settings/appliances": {
+      "get": {
+        "operationId": "list_appliances_api_ui_settings_appliances_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ApplianceSettings"
+                  },
+                  "title": "Response List Appliances Api Ui Settings Appliances Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Appliances",
+        "tags": [
+          "ui"
+        ]
+      },
+      "post": {
+        "operationId": "add_appliance_api_ui_settings_appliances_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplianceSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplianceSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Appliance",
+        "tags": [
+          "ui"
+        ]
+      }
+    },
+    "/api/ui/settings/appliances/{name}": {
+      "delete": {
+        "operationId": "remove_appliance_api_ui_settings_appliances__name__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Appliance",
+        "tags": [
+          "ui"
+        ]
+      },
+      "put": {
+        "description": "Update an appliance; a different `name` in the body renames it.",
+        "operationId": "edit_appliance_api_ui_settings_appliances__name__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplianceSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplianceSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Edit Appliance",
+        "tags": [
+          "ui"
+        ]
+      }
+    },
+    "/api/ui/settings/grid-rent": {
+      "put": {
+        "description": "Replace the base tariff and the dated tariff periods (stored sorted).",
+        "operationId": "set_grid_rent_api_ui_settings_grid_rent_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GridRentSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GridRentSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Grid Rent",
+        "tags": [
+          "ui"
+        ]
+      }
+    },
+    "/api/ui/settings/power-limit": {
+      "put": {
+        "description": "Enable with a budget in kW, or disable (stored as MaxPower 0).\n\nThe budget is remembered while limiting is off and read back as budget_kw.",
+        "operationId": "set_power_limit_api_ui_settings_power_limit_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PowerLimitSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PowerLimitSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Power Limit",
+        "tags": [
+          "ui"
+        ]
+      }
+    },
+    "/api/ui/settings/price": {
+      "put": {
+        "operationId": "set_price_api_ui_settings_price_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PriceSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Price",
+        "tags": [
+          "ui"
+        ]
+      }
+    },
+    "/api/ui/settings/tibber-token": {
+      "put": {
+        "description": "Store a new token after Tibber accepts it; rejected tokens are not saved.\n\nPrice fetches read the stored token per call; the realtime subscription is\nrestarted with it, so no service restart is needed.",
+        "operationId": "replace_token_api_ui_settings_tibber_token_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenReplaceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenReplaceResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Replace Token",
+        "tags": [
+          "ui"
+        ]
+      }
+    },
+    "/api/ui/settings/tibber-token/check": {
+      "post": {
+        "description": "Ask Tibber whether a token (or, without one, the stored token) works.",
+        "operationId": "check_token_api_ui_settings_tibber_token_check_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenCheckRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenCheckResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Check Token",
+        "tags": [
+          "ui"
+        ]
+      }
+    },
+    "/api/ui/status": {
+      "get": {
+        "description": "Connections, live power and budget, last decision and limiting event.\n\nReads only the price cache and in-process state; it never calls Tibber.",
+        "operationId": "status_api_ui_status_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Status",
+        "tags": [
+          "ui"
+        ]
+      }
+    },
+    "/appliance/{appliance_name}": {
+      "get": {
+        "description": "Get on/off state for a specific appliance by URL-safe name.",
+        "operationId": "get_appliance_state_appliance__appliance_name__get",
+        "parameters": [
+          {
+            "description": "URL-safe name of the appliance",
+            "in": "path",
+            "name": "appliance_name",
+            "required": true,
+            "schema": {
+              "description": "URL-safe name of the appliance",
+              "title": "Appliance Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "Response Get Appliance State Appliance  Appliance Name  Get",
+                  "type": "integer"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Appliance State"
+      }
+    },
+    "/appliance/{appliance_name}/previous": {
+      "get": {
+        "description": "Get previous price-only on/off state for a specific appliance by URL-safe name.",
+        "operationId": "get_appliance_previous_state_appliance__appliance_name__previous_get",
+        "parameters": [
+          {
+            "description": "URL-safe name of the appliance",
+            "in": "path",
+            "name": "appliance_name",
+            "required": true,
+            "schema": {
+              "description": "URL-safe name of the appliance",
+              "title": "Appliance Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "Response Get Appliance Previous State Appliance  Appliance Name  Previous Get",
+                  "type": "integer"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Appliance Previous State"
+      }
+    },
+    "/appliances": {
+      "get": {
+        "description": "List all available appliances with URL-safe names.",
+        "operationId": "list_appliances_appliances_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplianceList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Appliances"
+      }
+    },
+    "/previous_setpoints": {
+      "get": {
+        "operationId": "previous_setpoints_previous_setpoints_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "integer"
+                  },
+                  "title": "Response Previous Setpoints Previous Setpoints Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Previous Setpoints"
+      }
+    },
+    "/subscription_info": {
+      "get": {
+        "operationId": "subscription_info_subscription_info_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Subscription Info"
+      }
+    }
+  }
+}

@@ -132,6 +132,12 @@ settings.toml
 todo.md
 tester.ipynb
 prices.json
+overrides.json
 
 # ruff
 .ruff_cache/
+
+# Claude Code local state (the rest of .claude/ is tracked)
+.claude/settings.local.json
+.claude/worktrees/
+.claude/conduct/

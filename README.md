@@ -66,6 +66,8 @@ Tested to work on arm64 and amd64 architectures, if you want to run it on a diff
 ### Initial Setup
 
 1. **Access Web Interface**: Navigate to `http://localhost` (Docker) or `http://localhost:8501` (local)
+   - **New web UI (preview)**: the Docker image also serves the new UI from the API port, `http://localhost:8080/`. The Streamlit UI stays on `:8501` during the transition.
+   - **Behind your own reverse proxy**: point the proxy at port 8080, at the root or at a subpath with the prefix stripped (for example `location /tibber/ { proxy_pass http://<app-host>:8080/; }` in nginx). The UI uses relative asset and API URLs, so it works under any prefix; open it with the trailing slash (`/tibber/`). Moving from Streamlit to the new UI is changing the proxied port from 8501 to 8080, and rolling back is the reverse.
 2. **Add Tibber Token**: Get your token from [Tibber Developer Settings](https://developer.tibber.com/settings/accesstoken)
 3. **Configure Appliances**: Add and configure your appliances in the Settings page
 
@@ -79,6 +81,26 @@ Each appliance can be configured with:
 
 **How Setpoints Work:**
 The system uses a binary tree traversal algorithm to evenly spread operating hours throughout the day. For example, if you set a setpoint of 0.5 (12 hours), instead of running during the 12 cheapest consecutive hours, the appliance will run during 12 hours that are distributed across the day. This prevents all appliances from clustering during the same cheap hours and helps balance your overall power consumption.
+
+**Modes:** each appliance runs in one of two modes (`Mode` in `settings.toml`; files without it keep working as `price_limit`):
+- `price_limit` (default): the Setpoint rule above.
+- `cheapest_hours`: on for `HoursPerDay` hours (1-24) of each calendar day, chosen over the day's total prices (energy plus grid rent); Setpoint is ignored. `Spread` (0-1, default 0.5) limits the longest break between on-hours, counting the break across midnight: 0 means simply the cheapest hours, 1 means evenly spread, as cheaply as that allows. Ties go to the earlier hour. Power limiting trims both modes by priority.
+
+**Day/night hour limits** (optional, both modes): `DayMinHours`, `DayMaxHours`, `NightMinHours`, `NightMaxHours` guarantee or cap on-hours in each window. The night window is the grid-rent tariff's night hours for that date (e.g. 22-06, or 20-08 in a newer period); the day window is the rest. Weekends charge the night rate but do not move the windows. Leaving a key out means no limit.
+- `cheapest_hours`: the minimums are met first, then the remaining hours up to `HoursPerDay` are the cheapest that keep within the maximums, solved exactly. With any limit set, `Spread` applies inside each window instead of across the whole day. If the minimums add up to more than `HoursPerDay` the minimums win; if the maximums cannot reach it the maximums win. Both cases, and a minimum larger than its window, are reported as warnings in the UI API and the `[SCHEDULE]` log line.
+- `price_limit`: after the Setpoint rule, the cheapest off-hours of a window are added to meet its minimum and its most expensive on-hours dropped to meet its maximum.
+
+```toml
+[Appliances."Water Heater"]
+Power = 2.0
+Priority = 1
+Setpoint = 0.5
+Mode = "cheapest_hours"
+HoursPerDay = 6
+Spread = 0.5
+DayMinHours = 2   # at least 2 of the 6 hours in the day window
+NightMaxHours = 4 # at most 4 at night
+```
 
 ### Grid Rent Settings
 

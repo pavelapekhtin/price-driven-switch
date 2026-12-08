@@ -11,6 +11,9 @@ holidays count as night all day in every period.
 
 from datetime import date, datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
+
+from price_driven_switch.backend.day_hours import DEFAULT_TIMEZONE, hour_starts
 
 DEFAULT_NIGHT_START = 22
 DEFAULT_NIGHT_END = 6
@@ -161,6 +164,27 @@ def get_active_tariff(moment: datetime, grid_rent_config: dict) -> dict:
     return active
 
 
+def night_window_hours(
+    day: date, grid_rent_config: dict, hours: int = 24, tz: ZoneInfo | None = None
+) -> list[bool]:
+    """Per position in `day`'s price list: in the active tariff's night window.
+
+    These are the scheduling windows for per-appliance day/night hour limits
+    (PDS-051). Weekends and holidays charge the night rate all day but do not
+    move the windows, so a day minimum stays meaningful on a Saturday. Each
+    position is mapped to its local clock hour, so the windows stay on the clock
+    on 23- and 25-hour DST days (PDS-075).
+    """
+    tariff = get_active_tariff(
+        datetime.combine(day, datetime.min.time()), grid_rent_config
+    )
+    starts = hour_starts(day, tz or ZoneInfo(DEFAULT_TIMEZONE), hours)
+    return [
+        is_night_time(start.hour, tariff["NightStart"], tariff["NightEnd"])
+        for start in starts
+    ]
+
+
 def get_grid_rent_rate(date: datetime, grid_rent_config: dict) -> float:
     """
     Get the grid rent rate for a specific date and time.
@@ -188,15 +212,20 @@ def get_grid_rent_rate(date: datetime, grid_rent_config: dict) -> float:
 
 
 def add_grid_rent_to_prices(
-    prices: list[float], date: datetime, grid_rent_config: dict
+    prices: list[float],
+    date: datetime,
+    grid_rent_config: dict,
+    tz: ZoneInfo | None = None,
 ) -> list[float]:
     """
     Add grid rent to a list of hourly prices.
 
     Args:
         prices: List of hourly prices in NOK/kWh (kroner)
-        date: The date for the price list (assumes 24 hours starting from this date)
+        date: The date for the price list; one price per real hour from local
+            midnight (23 or 25 on DST days), each charged by its clock hour
         grid_rent_config: Grid rent configuration from settings (in øre/kWh)
+        tz: Local time zone (default Europe/Oslo)
 
     Returns:
         List of prices with grid rent added (in NOK/kWh)
@@ -205,16 +234,15 @@ def add_grid_rent_to_prices(
         return prices
 
     result = []
-    for hour in range(24):
-        # Create datetime for this hour
-        hour_datetime = date.replace(hour=hour, minute=0, second=0, microsecond=0)
+    starts = hour_starts(date.date(), tz or ZoneInfo(DEFAULT_TIMEZONE), len(prices))
+    for price, hour_datetime in zip(prices, starts, strict=True):
         grid_rent_rate_ore = get_grid_rent_rate(hour_datetime, grid_rent_config)
 
         # Convert øre to kroner (divide by 100)
         grid_rent_rate_kroner = grid_rent_rate_ore / 100
 
         # Add grid rent to the price
-        price_with_grid_rent = prices[hour] + grid_rent_rate_kroner
+        price_with_grid_rent = price + grid_rent_rate_kroner
         result.append(price_with_grid_rent)
 
     return result

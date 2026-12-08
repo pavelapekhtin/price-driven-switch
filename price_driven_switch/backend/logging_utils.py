@@ -43,6 +43,8 @@ class SwitchLogger:
         self._last_logged_states: dict[str, bool] = {}
         self._last_power_status: str | None = None
         self._last_price_offset: float | None = None
+        self._last_schedules: dict[str, tuple] = {}
+        self._last_overrides: dict[str, tuple[int, bool]] = {}
         self._session_start = datetime.now()
 
     def log_price_based_decision(
@@ -128,6 +130,57 @@ class SwitchLogger:
             logger.info(f"[SWITCH] {message}")
 
             self._last_logged_states[appliance_name] = new_state
+
+    def log_cheapest_hours_schedule(
+        self,
+        appliance_name: str,
+        hours_per_day: int,
+        spread: float,
+        chosen_hours: list[int],
+        on_now: bool,
+    ) -> None:
+        """Log a cheapest_hours appliance's chosen hours when they or its state change."""
+        key = (hours_per_day, spread, tuple(chosen_hours), on_now)
+        if self._last_schedules.get(appliance_name) == key:
+            return
+        self._last_schedules[appliance_name] = key
+        hours = ", ".join(f"{hour:02d}" for hour in chosen_hours) or "none"
+        logger.info(
+            f"[SCHEDULE] {appliance_name} (cheapest_hours, {hours_per_day} h/day, "
+            f"spread {spread:.2f}): hours {hours} - {'ON' if on_now else 'OFF'} now"
+        )
+
+    def log_window_schedule(
+        self,
+        appliance_name: str,
+        mode: str,
+        limits: str,
+        chosen_hours: list[int],
+        on_now: bool,
+        warnings: tuple[str, ...] = (),
+    ) -> None:
+        """Log a day/night-limited appliance's hours when they or its state change."""
+        key = (mode, limits, tuple(chosen_hours), on_now, warnings)
+        if self._last_schedules.get(appliance_name) == key:
+            return
+        self._last_schedules[appliance_name] = key
+        hours = ", ".join(f"{hour:02d}" for hour in chosen_hours) or "none"
+        warned = f" (warnings: {', '.join(warnings)})" if warnings else ""
+        logger.info(
+            f"[SCHEDULE] {appliance_name} ({mode}, {limits}): hours {hours} - "
+            f"{'ON' if on_now else 'OFF'} now{warned}"
+        )
+
+    def log_manual_override(self, appliance_name: str, hour: int, on: bool) -> None:
+        """Log a manual hour override (PDS-052) once per appliance and hour."""
+        key = (hour, on)
+        if self._last_overrides.get(appliance_name) == key:
+            return
+        self._last_overrides[appliance_name] = key
+        logger.info(
+            f"[SCHEDULE] {appliance_name}: forced {'ON' if on else 'OFF'} "
+            f"by a manual override (hour {hour})"
+        )
 
     def log_system_summary(
         self,

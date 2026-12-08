@@ -6,7 +6,7 @@ from copy import deepcopy
 from datetime import date
 from shutil import move
 from tempfile import NamedTemporaryFile
-from typing import Any
+from typing import Any, Literal
 
 import toml
 from dotenv import load_dotenv, set_key
@@ -167,10 +167,41 @@ def create_default_settings_if_none(
             logger.warning(f"Could not check/update grid rent settings in {path}: {e}")
 
 
+ApplianceMode = Literal["price_limit", "cheapest_hours"]
+
+
 class Appliance(BaseModel):
+    """One appliance. Files without Mode keep working as `price_limit`.
+
+    `price_limit`: on when Setpoint >= the hour's price offset.
+    `cheapest_hours`: on in the HoursPerDay hours the scheduler picks
+    (backend/scheduler.py), spaced by Spread; Setpoint is ignored.
+    """
+
     Power: float
     Priority: int = Field(..., ge=1)
     Setpoint: float = Field(..., ge=0, le=1)  # Setpoint must be between 0 and 1
+    Mode: ApplianceMode = "price_limit"
+    HoursPerDay: int | None = Field(default=None, ge=1, le=24)
+    Spread: float = Field(default=0.5, ge=0, le=1)
+    # Per-window on-hour limits, both modes (PDS-051); windows follow the
+    # grid-rent tariff's night hours. Missing = no limit.
+    DayMinHours: int = Field(default=0, ge=0, le=24)
+    DayMaxHours: int | None = Field(default=None, ge=0, le=24)
+    NightMinHours: int = Field(default=0, ge=0, le=24)
+    NightMaxHours: int | None = Field(default=None, ge=0, le=24)
+
+    @model_validator(mode="after")
+    def hours_when_cheapest(self) -> "Appliance":
+        if self.Mode == "cheapest_hours" and self.HoursPerDay is None:
+            raise ValueError("HoursPerDay is required in cheapest_hours mode")
+        for low, high in (
+            (self.DayMinHours, self.DayMaxHours),
+            (self.NightMinHours, self.NightMaxHours),
+        ):
+            if high is not None and low > high:
+                raise ValueError("a window's minimum hours exceed its maximum")
+        return self
 
 
 class GridRentRates(BaseModel):
@@ -197,7 +228,10 @@ class GridRentConfig(BaseModel):
 
 
 class Settings(BaseModel):
+    # MaxPower is the active limit (0 = limiting off). PowerBudget remembers the
+    # last budget so turning limiting off and on again keeps it (PDS-068).
     MaxPower: float = Field(..., ge=0)
+    PowerBudget: float = Field(default=0.0, ge=0)
     Timezone: str
     IncludeGridRent: bool = True
     GridRent: GridRentConfig = Field(
@@ -260,18 +294,23 @@ def update_max_power(data_dict: dict[str, Any], new_max_power: float) -> dict[st
     return data_dict
 
 
+def _write_settings(new_settings: dict, path: str) -> None:
+    logger.debug(f"Saving settings to {path}")
+    with file_lock:
+        with NamedTemporaryFile("w", delete=False) as tmp:
+            toml.dump(new_settings, tmp)
+        move(tmp.name, path)
+
+
 def save_settings(new_settings: dict, path: str = PATH_SETTINGS) -> None:
+    """Validate and save after a short debounce (for Streamlit's rapid reruns)."""
     # Ensure grid rent settings are present before saving
     new_settings = ensure_grid_rent_settings(new_settings)
     validate_settings(new_settings)
     logger.debug(f"Got settings dict: \n {new_settings}")
 
     def write() -> None:
-        logger.debug(f"Saving settings to {path}")
-        with file_lock:
-            with NamedTemporaryFile("w", delete=False) as tmp:
-                toml.dump(new_settings, tmp)
-            move(tmp.name, path)
+        _write_settings(new_settings, path)
 
     global debounce_timer
     if debounce_timer:
@@ -279,6 +318,21 @@ def save_settings(new_settings: dict, path: str = PATH_SETTINGS) -> None:
     debounce_timer = threading.Timer(debounce_time, write)
     logger.debug(f"Waiting {debounce_time} seconds before saving settings")
     debounce_timer.start()
+
+
+def save_settings_now(new_settings: dict, path: str = PATH_SETTINGS) -> None:
+    """Validate and write at once, cancelling any pending debounced save.
+
+    Used by the HTTP API, where a read right after a write must see it.
+    Raises ``ValueError`` and writes nothing when the settings are invalid.
+    """
+    new_settings = ensure_grid_rent_settings(new_settings)
+    validate_settings(new_settings)
+    global debounce_timer
+    if debounce_timer:
+        debounce_timer.cancel()
+        debounce_timer = None
+    _write_settings(new_settings, path)
 
 
 def save_api_key(api_key: str) -> None:

@@ -4,14 +4,18 @@ import os
 
 from price_driven_switch.backend.tibber_connection import TibberConnection
 
+# After this time of day a cache without tomorrow's prices is fetched again.
+TOMORROW_REFRESH_TIME = dt.time(13, 20)
+
 
 class PriceFile:
     def __init__(
         self,
-        tibber_connection: TibberConnection = TibberConnection(),  # noqa: B008
+        tibber_connection: TibberConnection | None = None,
         path: str = "price_driven_switch/config/prices.json",
     ) -> None:
-        self.tibber_connection = tibber_connection
+        # The default connection reads the stored token on every fetch.
+        self.tibber_connection = tibber_connection or TibberConnection()
         self.path = path
 
     async def load_prices(self) -> dict:
@@ -27,13 +31,26 @@ class PriceFile:
             if self._check_out_of_date(file_date):
                 self._write_prices_file(await self._load_prices_from_server())
 
+    def cached(self) -> tuple[dt.datetime | None, dict]:
+        """The cached prices and when they were fetched, without calling Tibber.
+
+        ``(None, {})`` when there is no cache file yet.
+        """
+        if not os.path.exists(self.path):
+            return None, {}
+        file_date, api_dict = self._load_price_file()
+        fetched_at = (
+            dt.datetime.strptime(file_date, "%Y-%m-%d %H:%M") if file_date else None
+        )
+        return fetched_at, api_dict or {}
+
     def _check_out_of_date(self, date: str) -> bool:
         file_date = dt.datetime.strptime(date, "%Y-%m-%d %H:%M")
         time_now = dt.datetime.now()
 
         # Create datetime objects for today's midnight and 1:20 PM based on time_now
         today_midnight = dt.datetime(time_now.year, time_now.month, time_now.day, 0, 0)
-        today_1_20_pm = dt.datetime(time_now.year, time_now.month, time_now.day, 13, 20)
+        today_1_20_pm = dt.datetime.combine(time_now.date(), TOMORROW_REFRESH_TIME)
 
         # Check if file_date is before today's midnight
         if file_date < today_midnight:

@@ -80,7 +80,7 @@ on_exit() {
     local status=$?
     set +e
     if [[ -n "$BUMP_TAG" ]] \
-        && git -C "$REPO_ROOT" rev-parse --quiet --verify "refs/tags/$BUMP_TAG" >/staging/null; then
+        && git -C "$REPO_ROOT" rev-parse --quiet --verify "refs/tags/$BUMP_TAG" >/dev/null; then
         git -C "$REPO_ROOT" tag -d "$BUMP_TAG" >/dev/null
         printf '       deleted the local tag %s that the failed bump left behind (it was never pushed)\n' \
             "$BUMP_TAG" >&2
@@ -225,7 +225,7 @@ if [[ $ASSUME_YES -eq 0 ]]; then
 fi
 
 log "cz bump"
-git rev-parse --quiet --verify "refs/tags/$next_version" >/staging/null || BUMP_TAG="$next_version"
+git rev-parse --quiet --verify "refs/tags/$next_version" >/dev/null || BUMP_TAG="$next_version"
 uv run --frozen cz bump || die "cz bump failed"
 BUMP_TAG=""
 MERGED=0

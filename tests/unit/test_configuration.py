@@ -3,10 +3,12 @@ import toml
 from loguru import logger
 
 from price_driven_switch.backend.configuration import (
+    TomlStructure,
     create_default_settings_if_none,
     default_settings_toml,
     ensure_grid_rent_settings,
     get_package_version_from_toml,
+    load_settings_file,
     update_max_power,
     validate_settings,
 )
@@ -431,3 +433,119 @@ def test_create_default_settings_if_none_preserves_existing_grid_rent(tmp_path):
         updated_data = toml.load(file)
 
     assert updated_data == custom_settings
+
+
+# Appliance modes (PDS-070) ---------------------------------------------------
+
+
+@pytest.mark.unit
+def test_old_settings_file_loads_as_price_limit() -> None:
+    data = load_settings_file("tests/fixtures/settings_test.toml")
+    assert "Mode" not in data["Appliances"]["Floor"]
+    appliance = TomlStructure(**data).Appliances["Floor"]
+    assert appliance.Mode == "price_limit"
+    assert appliance.HoursPerDay is None
+    assert appliance.Spread == 0.5
+    assert appliance.Setpoint == 1
+
+
+def _settings_with(appliance: dict) -> dict:
+    return {
+        "Appliances": {
+            "Boiler": {"Power": 1.5, "Priority": 1, "Setpoint": 0.5},
+            "Tank": appliance,
+        },
+        "Settings": {"MaxPower": 0.0, "Timezone": "Europe/Oslo"},
+    }
+
+
+@pytest.mark.unit
+def test_cheapest_hours_appliance_is_valid() -> None:
+    appliance = {
+        "Power": 2.0,
+        "Priority": 2,
+        "Setpoint": 0.5,
+        "Mode": "cheapest_hours",
+        "HoursPerDay": 6,
+        "Spread": 1.0,
+    }
+    assert validate_settings(_settings_with(appliance)) is None
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"Mode": "cheapest_hours"},  # HoursPerDay is required in this mode
+        {"Mode": "cheapest_hours", "HoursPerDay": 0},
+        {"Mode": "cheapest_hours", "HoursPerDay": 25},
+        {"Mode": "cheapest_hours", "HoursPerDay": 4, "Spread": 1.5},
+        {"Mode": "cheapest_hours", "HoursPerDay": 4, "Spread": -0.1},
+        {"Mode": "sometimes"},
+    ],
+)
+def test_invalid_mode_fields_are_rejected(fields: dict) -> None:
+    appliance = {"Power": 2.0, "Priority": 2, "Setpoint": 0.5} | fields
+    with pytest.raises(ValueError):
+        validate_settings(_settings_with(appliance))
+
+
+@pytest.mark.unit
+def test_price_limit_mode_needs_no_hours() -> None:
+    appliance = {"Power": 2.0, "Priority": 2, "Setpoint": 0.5, "Mode": "price_limit"}
+    assert validate_settings(_settings_with(appliance)) is None
+
+
+# Remembered power budget (PDS-068) -------------------------------------------
+
+
+@pytest.mark.unit
+def test_settings_file_without_power_budget_still_loads() -> None:
+    data = load_settings_file("tests/fixtures/settings_limit_off.toml")
+    assert "PowerBudget" not in data["Settings"]
+    settings = TomlStructure(**data).Settings
+    assert settings.MaxPower == 0.0
+    assert settings.PowerBudget == 0.0
+
+
+@pytest.mark.unit
+def test_power_budget_is_validated() -> None:
+    data = _settings_with({"Power": 1.0, "Priority": 2, "Setpoint": 0.5})
+    data["Settings"]["PowerBudget"] = 6.5
+    assert validate_settings(data) is None
+    data["Settings"]["PowerBudget"] = -1.0
+    with pytest.raises(ValueError):
+        validate_settings(data)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("mode", ["price_limit", "cheapest_hours"])
+def test_window_limits_are_valid_in_both_modes(mode: str) -> None:
+    appliance = {
+        "Power": 2.0,
+        "Priority": 2,
+        "Setpoint": 0.5,
+        "Mode": mode,
+        "HoursPerDay": 12,
+        "DayMinHours": 5,
+        "DayMaxHours": 8,
+        "NightMinHours": 0,
+        "NightMaxHours": 12,
+    }
+    assert validate_settings(_settings_with(appliance)) is None
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"DayMinHours": -1},
+        {"NightMaxHours": 25},
+        {"DayMinHours": 5, "DayMaxHours": 4},  # minimum above maximum
+        {"NightMinHours": 3, "NightMaxHours": 2},
+    ],
+)
+def test_invalid_window_limits_are_rejected(fields: dict) -> None:
+    appliance = {"Power": 2.0, "Priority": 2, "Setpoint": 0.5} | fields
+    with pytest.raises(ValueError):
+        validate_settings(_settings_with(appliance))
