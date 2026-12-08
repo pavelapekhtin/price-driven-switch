@@ -134,3 +134,24 @@ def test_appliances_from_editor_drop_blank_mode_cells() -> None:
     assert appliances == settings["Appliances"]
     assert isinstance(appliances["Tank"]["HoursPerDay"], int)
     validate_settings(settings | {"Appliances": appliances})
+
+
+def test_appliances_from_editor_keep_window_limits_as_ints() -> None:
+    """Window limits set on one appliance only come back as float columns."""
+    settings = {
+        "Appliances": {
+            "Boiler": {"Setpoint": 0.5, "Power": 1.5, "Priority": 2},
+            "Tank": {
+                "Setpoint": 1.0,
+                "Power": 2.0,
+                "Priority": 1,
+                "DayMinHours": 2,
+                "NightMaxHours": 6,
+            },
+        },
+        "Settings": {"MaxPower": 0.0, "Timezone": "Europe/Oslo"},
+    }
+    appliances = appliances_from_editor(load_appliances_df(settings))
+    assert appliances == settings["Appliances"]
+    assert isinstance(appliances["Tank"]["DayMinHours"], int)
+    assert isinstance(appliances["Tank"]["NightMaxHours"], int)

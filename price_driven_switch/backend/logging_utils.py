@@ -149,6 +149,27 @@ class SwitchLogger:
             f"spread {spread:.2f}): hours {hours} - {'ON' if on_now else 'OFF'} now"
         )
 
+    def log_window_schedule(
+        self,
+        appliance_name: str,
+        mode: str,
+        limits: str,
+        chosen_hours: list[int],
+        on_now: bool,
+        warnings: tuple[str, ...] = (),
+    ) -> None:
+        """Log a day/night-limited appliance's hours when they or its state change."""
+        key = (mode, limits, tuple(chosen_hours), on_now, warnings)
+        if self._last_schedules.get(appliance_name) == key:
+            return
+        self._last_schedules[appliance_name] = key
+        hours = ", ".join(f"{hour:02d}" for hour in chosen_hours) or "none"
+        warned = f" (warnings: {', '.join(warnings)})" if warnings else ""
+        logger.info(
+            f"[SCHEDULE] {appliance_name} ({mode}, {limits}): hours {hours} - "
+            f"{'ON' if on_now else 'OFF'} now{warned}"
+        )
+
     def log_system_summary(
         self,
         final_states: pd.DataFrame,

@@ -203,11 +203,10 @@ def test_enforce_ties_drop_the_later_and_add_the_earlier_hour() -> None:
     states = [False] * 24
     result = enforce_window_limits(FLAT, NIGHT, states, WindowLimits(night_min=2))
     assert on_hours(result.hours) == [0, 1]
-    result = enforce_window_limits(FLAT, NIGHT, [True] * 24, WindowLimits(night_max=10))
-    assert [h for h in on_hours(result.hours) if NIGHT[h]] == list(range(8)) + [
-        20,
-        21,
-    ]
+    all_on = [True] * 24
+    result = enforce_window_limits(FLAT, NIGHT, all_on, WindowLimits(night_max=10))
+    kept = [h for h in on_hours(result.hours) if NIGHT[h]]
+    assert kept == [*range(8), 20, 21]
 
 
 def test_enforce_without_limits_changes_nothing() -> None:

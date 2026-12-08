@@ -378,7 +378,8 @@ def test_settings_read(client: TestClient) -> None:
             "spread": 0.5,
             "power_kw": 1.5,
             "priority": 2,
-        },
+        }
+        | NO_LIMITS,
         {
             "name": "Floor",
             "mode": "price_limit",
@@ -387,7 +388,8 @@ def test_settings_read(client: TestClient) -> None:
             "spread": 0.5,
             "power_kw": 0.8,
             "priority": 1,
-        },
+        }
+        | NO_LIMITS,
     ]
     assert body["power_limit"] == {"enabled": True, "budget_kw": 1.0}
     assert body["price"] == {
@@ -419,11 +421,16 @@ def test_appliance_add_edit_rename_remove(
     new = {"name": "Hot Tub", "setpoint": 0.25, "power_kw": 3.0, "priority": 3}
     response = client.post("/api/ui/settings/appliances", json=new)
     assert response.status_code == 201, response.text
-    assert response.json() == new | {
-        "mode": "price_limit",
-        "hours_per_day": None,
-        "spread": 0.5,
-    }
+    assert (
+        response.json()
+        == new
+        | {
+            "mode": "price_limit",
+            "hours_per_day": None,
+            "spread": 0.5,
+        }
+        | NO_LIMITS
+    )
     assert saved_settings(settings_dir)["Appliances"]["Hot Tub"] == {
         "Setpoint": 0.25,
         "Power": 3.0,
@@ -887,7 +894,7 @@ def set_tank(client: TestClient, **fields: Any) -> dict:
 def test_cheapest_hours_appliance_is_stored_and_read(
     client: TestClient, settings_dir: Path
 ) -> None:
-    assert set_tank(client) == TANK
+    assert set_tank(client) == TANK | NO_LIMITS
     assert saved_settings(settings_dir)["Appliances"]["Floor"] == {
         "Setpoint": 1.0,
         "Power": 0.8,
@@ -897,7 +904,7 @@ def test_cheapest_hours_appliance_is_stored_and_read(
         "Spread": 0.0,
     }
     floor = get_json(client, "/api/ui/settings")["appliances"][1]
-    assert floor == TANK
+    assert floor == TANK | NO_LIMITS
 
     # Back to price_limit: the stale hours are dropped, the mode is stored.
     back = TANK | {"mode": "price_limit", "hours_per_day": None}
@@ -1001,6 +1008,7 @@ def test_preview_cheapest_hours_does_not_save(
             "day_average_price": 106.5,
             "longest_break": 21,
         },
+        "warnings": [],
     }
     assert saved_settings(settings_dir) == before
 
@@ -1050,3 +1058,128 @@ def test_preview_tomorrow_unpublished(client: TestClient) -> None:
 )
 def test_preview_validates(client: TestClient, body: dict) -> None:
     assert client.post("/api/ui/schedule/preview", json=body).status_code == 422
+
+
+# Day/night window limits (PDS-051) --------------------------------------------
+# Fixture tariff: night 20-08, day 08-20. Totals: night 80 + h, day 110 + h øre.
+
+NO_LIMITS = {
+    "day_min_hours": 0,
+    "day_max_hours": None,
+    "night_min_hours": 0,
+    "night_max_hours": None,
+}
+
+
+def test_window_limits_are_stored_and_read(
+    client: TestClient, settings_dir: Path
+) -> None:
+    limits = {"day_min_hours": 2, "day_max_hours": 6, "night_max_hours": 12}
+    assert set_tank(client, **limits) == TANK | NO_LIMITS | limits
+    stored = saved_settings(settings_dir)["Appliances"]["Floor"]
+    assert stored["DayMinHours"] == 2
+    assert stored["DayMaxHours"] == 6
+    assert stored["NightMaxHours"] == 12
+    assert "NightMinHours" not in stored  # defaults are not written
+    floor = get_json(client, "/api/ui/settings")["appliances"][1]
+    assert floor == TANK | NO_LIMITS | limits
+
+    # Clearing the limits drops the stored keys.
+    set_tank(client, **NO_LIMITS)
+    stored = saved_settings(settings_dir)["Appliances"]["Floor"]
+    assert not {"DayMinHours", "DayMaxHours", "NightMaxHours"} & set(stored)
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"day_min_hours": -1},
+        {"night_max_hours": 25},
+        {"day_min_hours": 5, "day_max_hours": 4},
+        {"night_min_hours": 3, "night_max_hours": 2},
+    ],
+)
+def test_window_limits_are_validated(
+    client: TestClient, settings_dir: Path, fields: dict
+) -> None:
+    before = saved_settings(settings_dir)
+    response = client.put("/api/ui/settings/appliances/Floor", json=TANK | fields)
+    assert response.status_code == 422
+    body = {"mode": "cheapest_hours", "hours_per_day": 3} | fields
+    assert client.post("/api/ui/schedule/preview", json=body).status_code == 422
+    assert saved_settings(settings_dir) == before
+
+
+def test_schedule_cheapest_hours_with_a_day_minimum(client: TestClient) -> None:
+    set_tank(client, day_min_hours=1)
+    floor = get_json(client, "/api/ui/schedule")["appliances"][1]
+    assert floor["day_min_hours"] == 1
+    assert [h for h, on in enumerate(floor["hours"]) if on] == [0, 1, 8]
+    assert floor["warnings"] == []
+    assert floor["current"]["reason"] == "not_cheapest_hours"
+
+
+@pytest.mark.parametrize(
+    ("fields", "on_hours", "price_on", "reason"),
+    [
+        # Setpoint 0: only hour 00 by price; the day minimum adds 08-14.
+        (
+            {"setpoint": 0.0, "day_min_hours": 7},
+            [0, 8, 9, 10, 11, 12, 13, 14],
+            True,
+            "window_minimum",
+        ),
+        # Setpoint 1: on all day; the day maximum keeps the cheapest 08-11.
+        (
+            {"setpoint": 1.0, "day_max_hours": 4},
+            [*range(8), 8, 9, 10, 11, 20, 21, 22, 23],
+            False,
+            "window_maximum",
+        ),
+    ],
+)
+def test_schedule_price_limit_with_window_limits(
+    client: TestClient,
+    fields: dict,
+    on_hours: list[int],
+    price_on: bool,
+    reason: str,
+) -> None:
+    set_tank(client, mode="price_limit", hours_per_day=None, **fields)
+    floor = get_json(client, "/api/ui/schedule")["appliances"][1]
+    assert [h for h, on in enumerate(floor["hours"]) if on] == on_hours
+    assert floor["current"]["price_on"] is price_on
+    assert floor["current"]["reason"] == reason
+
+
+def test_api_switches_by_the_window_limits(
+    client: TestClient, fake_tibber: FakeTibber
+) -> None:
+    set_tank(
+        client, mode="price_limit", hours_per_day=None, setpoint=0.0, day_min_hours=7
+    )
+    fake_tibber.set(0)  # no power limiting
+    with patch.object(Prices, "offset_now", new_callable=PropertyMock) as offset:
+        offset.return_value = 0.9
+        with freeze_time("2026-12-07 14:10"):
+            day = client.get("/api/")
+        with freeze_time("2026-12-07 16:10"):
+            later = client.get("/api/")
+    assert day.json() == {"Boiler": 0, "Floor": 1}
+    assert later.json() == {"Boiler": 0, "Floor": 0}
+
+
+def test_preview_window_limits_and_warnings(client: TestClient) -> None:
+    body = client.post(
+        "/api/ui/schedule/preview",
+        json={
+            "mode": "cheapest_hours",
+            "hours_per_day": 3,
+            "spread": 0.0,
+            "day_min_hours": 2,
+            "night_min_hours": 2,
+        },
+    ).json()
+    assert [h for h, on in enumerate(body["hours"]) if on] == [0, 1, 8, 9]
+    assert body["warnings"] == ["minimums_exceed_total"]
+    assert body["summary"]["hours_on"] == 4

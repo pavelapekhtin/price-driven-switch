@@ -421,6 +421,10 @@ export interface components {
              * @description Price at the appliance's limit for the day, øre/kWh; None in cheapest_hours mode
              */
             cutoff: number | null;
+            /** Day Max Hours */
+            day_max_hours: number | null;
+            /** Day Min Hours */
+            day_min_hours: number;
             /**
              * Hours
              * @description Scheduled on/off per hour
@@ -435,13 +439,33 @@ export interface components {
             mode: "price_limit" | "cheapest_hours";
             /** Name */
             name: string;
+            /** Night Max Hours */
+            night_max_hours: number | null;
+            /** Night Min Hours */
+            night_min_hours: number;
             /** Setpoint */
             setpoint: number;
             /** Spread */
             spread: number;
+            /**
+             * Warnings
+             * @description Window limits that could not all be met on this day
+             */
+            warnings: ("minimums_exceed_total" | "caps_below_total" | "minimum_exceeds_window")[];
         };
         /** ApplianceSettings */
         ApplianceSettings: {
+            /**
+             * Day Max Hours
+             * @description At most this many in the day; None = no cap
+             */
+            day_max_hours?: number | null;
+            /**
+             * Day Min Hours
+             * @description At least this many on-hours in the day
+             * @default 0
+             */
+            day_min_hours: number;
             /**
              * Hours Per Day
              * @description On-hours per day; required in cheapest_hours, else ignored
@@ -455,6 +479,17 @@ export interface components {
             mode: "price_limit" | "cheapest_hours";
             /** Name */
             name: string;
+            /**
+             * Night Max Hours
+             * @description At most this many at night; None = no cap
+             */
+            night_max_hours?: number | null;
+            /**
+             * Night Min Hours
+             * @description At least this many on-hours in the tariff's night window
+             * @default 0
+             */
+            night_min_hours: number;
             /** Power Kw */
             power_kw: number;
             /**
@@ -469,7 +504,7 @@ export interface components {
             setpoint: number;
             /**
              * Spread
-             * @description cheapest_hours only: 0 = the cheapest hours, 1 = evenly spread
+             * @description cheapest_hours only: 0 = the cheapest hours, 1 = evenly spread; with window limits it applies inside each window
              * @default 0.5
              */
             spread: number;
@@ -495,7 +530,7 @@ export interface components {
              * Reason
              * @enum {string}
              */
-            reason: "within_limit" | "above_limit" | "cheapest_hours" | "not_cheapest_hours" | "held_off";
+            reason: "within_limit" | "above_limit" | "cheapest_hours" | "not_cheapest_hours" | "held_off" | "window_minimum" | "window_maximum";
         };
         /** GridRates */
         GridRates: {
@@ -625,6 +660,17 @@ export interface components {
              */
             day: "today" | "tomorrow";
             /**
+             * Day Max Hours
+             * @description At most this many in the day; None = no cap
+             */
+            day_max_hours?: number | null;
+            /**
+             * Day Min Hours
+             * @description At least this many on-hours in the day
+             * @default 0
+             */
+            day_min_hours: number;
+            /**
              * Hours Per Day
              * @description On-hours per day; required in cheapest_hours, else ignored
              */
@@ -636,13 +682,24 @@ export interface components {
              */
             mode: "price_limit" | "cheapest_hours";
             /**
+             * Night Max Hours
+             * @description At most this many at night; None = no cap
+             */
+            night_max_hours?: number | null;
+            /**
+             * Night Min Hours
+             * @description At least this many on-hours in the tariff's night window
+             * @default 0
+             */
+            night_min_hours: number;
+            /**
              * Setpoint
              * @default 0.5
              */
             setpoint: number;
             /**
              * Spread
-             * @description cheapest_hours only: 0 = the cheapest hours, 1 = evenly spread
+             * @description cheapest_hours only: 0 = the cheapest hours, 1 = evenly spread; with window limits it applies inside each window
              * @default 0.5
              */
             spread: number;
@@ -664,6 +721,8 @@ export interface components {
             /** Published */
             published: boolean;
             summary: components["schemas"]["PreviewSummary"];
+            /** Warnings */
+            warnings: ("minimums_exceed_total" | "caps_below_total" | "minimum_exceeds_window")[];
         };
         /** PreviewSummary */
         PreviewSummary: {

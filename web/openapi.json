@@ -42,6 +42,21 @@
             "description": "Price at the appliance's limit for the day, \u00f8re/kWh; None in cheapest_hours mode",
             "title": "Cutoff"
           },
+          "day_max_hours": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day Max Hours"
+          },
+          "day_min_hours": {
+            "title": "Day Min Hours",
+            "type": "integer"
+          },
           "hours": {
             "description": "Scheduled on/off per hour",
             "items": {
@@ -73,6 +88,21 @@
             "title": "Name",
             "type": "string"
           },
+          "night_max_hours": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Night Max Hours"
+          },
+          "night_min_hours": {
+            "title": "Night Min Hours",
+            "type": "integer"
+          },
           "setpoint": {
             "title": "Setpoint",
             "type": "number"
@@ -80,6 +110,19 @@
           "spread": {
             "title": "Spread",
             "type": "number"
+          },
+          "warnings": {
+            "description": "Window limits that could not all be met on this day",
+            "items": {
+              "enum": [
+                "minimums_exceed_total",
+                "caps_below_total",
+                "minimum_exceeds_window"
+              ],
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
           }
         },
         "required": [
@@ -88,8 +131,13 @@
           "setpoint",
           "hours_per_day",
           "spread",
+          "day_min_hours",
+          "day_max_hours",
+          "night_min_hours",
+          "night_max_hours",
           "cutoff",
           "hours",
+          "warnings",
           "current"
         ],
         "title": "ApplianceSchedule",
@@ -97,6 +145,28 @@
       },
       "ApplianceSettings": {
         "properties": {
+          "day_max_hours": {
+            "anyOf": [
+              {
+                "maximum": 24.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "At most this many in the day; None = no cap",
+            "title": "Day Max Hours"
+          },
+          "day_min_hours": {
+            "default": 0,
+            "description": "At least this many on-hours in the day",
+            "maximum": 24.0,
+            "minimum": 0.0,
+            "title": "Day Min Hours",
+            "type": "integer"
+          },
           "hours_per_day": {
             "anyOf": [
               {
@@ -125,6 +195,28 @@
             "title": "Name",
             "type": "string"
           },
+          "night_max_hours": {
+            "anyOf": [
+              {
+                "maximum": 24.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "At most this many at night; None = no cap",
+            "title": "Night Max Hours"
+          },
+          "night_min_hours": {
+            "default": 0,
+            "description": "At least this many on-hours in the tariff's night window",
+            "maximum": 24.0,
+            "minimum": 0.0,
+            "title": "Night Min Hours",
+            "type": "integer"
+          },
           "power_kw": {
             "minimum": 0.0,
             "title": "Power Kw",
@@ -145,7 +237,7 @@
           },
           "spread": {
             "default": 0.5,
-            "description": "cheapest_hours only: 0 = the cheapest hours, 1 = evenly spread",
+            "description": "cheapest_hours only: 0 = the cheapest hours, 1 = evenly spread; with window limits it applies inside each window",
             "maximum": 1.0,
             "minimum": 0.0,
             "title": "Spread",
@@ -192,7 +284,9 @@
               "above_limit",
               "cheapest_hours",
               "not_cheapest_hours",
-              "held_off"
+              "held_off",
+              "window_minimum",
+              "window_maximum"
             ],
             "title": "Reason",
             "type": "string"
@@ -511,6 +605,28 @@
             "title": "Day",
             "type": "string"
           },
+          "day_max_hours": {
+            "anyOf": [
+              {
+                "maximum": 24.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "At most this many in the day; None = no cap",
+            "title": "Day Max Hours"
+          },
+          "day_min_hours": {
+            "default": 0,
+            "description": "At least this many on-hours in the day",
+            "maximum": 24.0,
+            "minimum": 0.0,
+            "title": "Day Min Hours",
+            "type": "integer"
+          },
           "hours_per_day": {
             "anyOf": [
               {
@@ -534,6 +650,28 @@
             "title": "Mode",
             "type": "string"
           },
+          "night_max_hours": {
+            "anyOf": [
+              {
+                "maximum": 24.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "At most this many at night; None = no cap",
+            "title": "Night Max Hours"
+          },
+          "night_min_hours": {
+            "default": 0,
+            "description": "At least this many on-hours in the tariff's night window",
+            "maximum": 24.0,
+            "minimum": 0.0,
+            "title": "Night Min Hours",
+            "type": "integer"
+          },
           "setpoint": {
             "default": 0.5,
             "maximum": 1.0,
@@ -543,7 +681,7 @@
           },
           "spread": {
             "default": 0.5,
-            "description": "cheapest_hours only: 0 = the cheapest hours, 1 = evenly spread",
+            "description": "cheapest_hours only: 0 = the cheapest hours, 1 = evenly spread; with window limits it applies inside each window",
             "maximum": 1.0,
             "minimum": 0.0,
             "title": "Spread",
@@ -581,6 +719,18 @@
           },
           "summary": {
             "$ref": "#/components/schemas/PreviewSummary"
+          },
+          "warnings": {
+            "items": {
+              "enum": [
+                "minimums_exceed_total",
+                "caps_below_total",
+                "minimum_exceeds_window"
+              ],
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
           }
         },
         "required": [
@@ -588,7 +738,8 @@
           "date",
           "published",
           "hours",
-          "summary"
+          "summary",
+          "warnings"
         ],
         "title": "PreviewResponse",
         "type": "object"

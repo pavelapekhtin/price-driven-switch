@@ -9,6 +9,7 @@ from price_driven_switch.backend.grid_rent import (
     get_active_tariff,
     get_grid_rent_rate,
     is_night_time,
+    night_window_hours,
 )
 
 LEGACY = {
@@ -163,3 +164,18 @@ class TestCutoverBoundaries:
         result = add_grid_rent_to_prices([0.0] * 24, datetime(2027, 1, 4), self.cfg)
         expected = [0.30] * 8 + [0.60] * 12 + [0.30] * 4
         assert result == pytest.approx(expected)
+
+
+@pytest.mark.unit
+def test_night_window_hours_follow_the_active_tariff() -> None:
+    config = config_with_periods(PERIOD_2027)
+    # Before the period: base tariff, night 22-06.
+    assert night_window_hours(date(2026, 12, 8), config) == [
+        h >= 22 or h < 6 for h in range(24)
+    ]
+    # From 2027: night 20-08. A Saturday keeps the clock window (the weekend
+    # night rate does not move the scheduling windows).
+    assert night_window_hours(date(2027, 1, 9), config) == [
+        h >= 20 or h < 8 for h in range(24)
+    ]
+    assert len(night_window_hours(date(2027, 1, 9), config, hours=23)) == 23

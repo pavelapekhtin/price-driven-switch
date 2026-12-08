@@ -84,6 +84,10 @@ The system uses a binary tree traversal algorithm to evenly spread operating hou
 - `price_limit` (default): the Setpoint rule above.
 - `cheapest_hours`: on for `HoursPerDay` hours (1-24) of each calendar day, chosen over the day's total prices (energy plus grid rent); Setpoint is ignored. `Spread` (0-1, default 0.5) limits the longest break between on-hours, counting the break across midnight: 0 means simply the cheapest hours, 1 means evenly spread, as cheaply as that allows. Ties go to the earlier hour. Power limiting trims both modes by priority.
 
+**Day/night hour limits** (optional, both modes): `DayMinHours`, `DayMaxHours`, `NightMinHours`, `NightMaxHours` guarantee or cap on-hours in each window. The night window is the grid-rent tariff's night hours for that date (e.g. 22-06, or 20-08 in a newer period); the day window is the rest. Weekends charge the night rate but do not move the windows. Leaving a key out means no limit.
+- `cheapest_hours`: the minimums are met first, then the remaining hours up to `HoursPerDay` are the cheapest that keep within the maximums, solved exactly. With any limit set, `Spread` applies inside each window instead of across the whole day. If the minimums add up to more than `HoursPerDay` the minimums win; if the maximums cannot reach it the maximums win. Both cases, and a minimum larger than its window, are reported as warnings in the UI API and the `[SCHEDULE]` log line.
+- `price_limit`: after the Setpoint rule, the cheapest off-hours of a window are added to meet its minimum and its most expensive on-hours dropped to meet its maximum.
+
 ```toml
 [Appliances."Water Heater"]
 Power = 2.0
@@ -92,6 +96,8 @@ Setpoint = 0.5
 Mode = "cheapest_hours"
 HoursPerDay = 6
 Spread = 0.5
+DayMinHours = 2   # at least 2 of the 6 hours in the day window
+NightMaxHours = 4 # at most 4 at night
 ```
 
 ### Grid Rent Settings

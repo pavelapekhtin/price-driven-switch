@@ -1,16 +1,24 @@
 # mypy: disable-error-code="index,operator"
 # pyright: reportGeneralTypeIssues=false, reportArgumentType=false, reportOperatorIssue=false
-from datetime import datetime
+from dataclasses import dataclass
+from datetime import date, datetime
 from typing import Any
 
 import pandas as pd
 
+from price_driven_switch.backend.grid_rent import night_window_hours
 from price_driven_switch.backend.logging_utils import (
     log_if_changed,
     log_switch_decision_summary,
     structured_logger,
 )
-from price_driven_switch.backend.scheduler import cheapest_hours
+from price_driven_switch.backend.prices import Prices
+from price_driven_switch.backend.scheduler import (
+    ScheduleWarning,
+    WindowLimits,
+    cheapest_hours_in_windows,
+    enforce_window_limits,
+)
 
 DEFAULT_SPREAD = 0.5
 
@@ -39,14 +47,76 @@ def is_cheapest_hours(appliance: dict[str, Any]) -> bool:
     return appliance.get("Mode", "price_limit") == "cheapest_hours"
 
 
-def cheapest_hours_states(
-    appliance: dict[str, Any], today_prices: list[float]
-) -> list[bool]:
-    """Today's on/off per hour for a cheapest_hours appliance."""
-    return cheapest_hours(
-        today_prices,
-        int(appliance["HoursPerDay"]),
-        float(appliance.get("Spread", DEFAULT_SPREAD)),
+def window_limits(appliance: dict[str, Any]) -> WindowLimits:
+    """The appliance's day/night on-hour limits (PDS-051); none when unset."""
+
+    def optional(key: str) -> int | None:
+        value = appliance.get(key)
+        return None if value is None else int(value)
+
+    return WindowLimits(
+        day_min=int(appliance.get("DayMinHours") or 0),
+        day_max=optional("DayMaxHours"),
+        night_min=int(appliance.get("NightMinHours") or 0),
+        night_max=optional("NightMaxHours"),
+    )
+
+
+def needs_day_prices(appliance: dict[str, Any]) -> bool:
+    """Whether the appliance's state depends on the whole day's prices."""
+    return is_cheapest_hours(appliance) or window_limits(appliance).active
+
+
+def price_limit_hours(setpoint: float, totals: list[float]) -> list[bool]:
+    """Price-rule state per hour: on when Setpoint >= the hour's offset."""
+    return [setpoint >= offset for offset in Prices.hour_offsets(totals)]
+
+
+@dataclass(frozen=True)
+class DayPlan:
+    """An appliance's on/off per hour of one day, before power limiting.
+
+    `base` is the mode's own rule before the window limits (equal to `hours`
+    in cheapest_hours mode, where the limits are part of the solve).
+    """
+
+    hours: list[bool]
+    base: list[bool]
+    warnings: tuple[ScheduleWarning, ...] = ()
+
+
+def plan_day(
+    appliance: dict[str, Any], totals: list[float], night: list[bool]
+) -> DayPlan:
+    """The day's schedule for a settings.toml appliance; empty without prices.
+
+    The one place the switches and the UI API turn an appliance's mode and
+    window limits into hours, so both always agree.
+    """
+    if not totals:
+        return DayPlan([], [])
+    limits = window_limits(appliance)
+    if is_cheapest_hours(appliance):
+        result = cheapest_hours_in_windows(
+            totals,
+            night,
+            int(appliance["HoursPerDay"]),
+            float(appliance.get("Spread", DEFAULT_SPREAD)),
+            limits,
+        )
+        return DayPlan(result.hours, result.hours, result.warnings)
+    base = price_limit_hours(float(appliance["Setpoint"]), totals)
+    result = enforce_window_limits(totals, night, base, limits)
+    return DayPlan(result.hours, base, result.warnings)
+
+
+def _limits_text(limits: WindowLimits) -> str:
+    def span(low: int, high: int | None) -> str:
+        return f"{low}-{'*' if high is None else high}"
+
+    return (
+        f"day {span(limits.day_min, limits.day_max)} h, "
+        f"night {span(limits.night_min, limits.night_max)} h"
     )
 
 
@@ -55,33 +125,51 @@ def set_price_only_based_states(
     offset_now: float,
     today_prices: list[float] | None = None,
     hour_now: int | None = None,
+    today: date | None = None,
 ) -> pd.DataFrame:
     """On/off per appliance before power limiting.
 
     `price_limit` appliances (the default) are on when Setpoint >= offset_now.
     `cheapest_hours` appliances follow the scheduler over today's total prices
     at `hour_now` (default: the current hour); without prices they stay off.
+    Day/night window limits (either mode) are applied over today's prices, the
+    windows taken from the grid-rent tariff for `today` (default: the current
+    date); a price_limit appliance without prices keeps the setpoint rule.
     """
     output = get_price_based_states(load_appliances_df(settings), offset_now)
     appliances = settings["Appliances"]
-    scheduled = [name for name, a in appliances.items() if is_cheapest_hours(a)]
+    scheduled = [name for name, a in appliances.items() if needs_day_prices(a)]
     if not scheduled:
         return output
     prices = today_prices or []
     hour = datetime.now().hour if hour_now is None else hour_now
+    the_date = datetime.now().date() if today is None else today
+    grid_config = settings.get("Settings", {}).get("GridRent", {}) or {}
+    night = night_window_hours(the_date, grid_config, hours=len(prices))
     states = output["on"].tolist()
     for name in scheduled:
         appliance = appliances[name]
-        hours = cheapest_hours_states(appliance, prices)
+        if not prices and not is_cheapest_hours(appliance):
+            continue
+        plan = plan_day(appliance, prices, night)
+        hours = plan.hours
         on = bool(hours[min(hour, len(hours) - 1)]) if hours else False
         states[output.index.get_loc(name)] = on
-        structured_logger.logger.log_cheapest_hours_schedule(
-            name,
-            int(appliance["HoursPerDay"]),
-            float(appliance.get("Spread", DEFAULT_SPREAD)),
-            [h for h, h_on in enumerate(hours) if h_on],
-            on,
-        )
+        chosen = [h for h, h_on in enumerate(hours) if h_on]
+        limits = window_limits(appliance)
+        if limits.active:
+            mode = appliance.get("Mode", "price_limit")
+            structured_logger.logger.log_window_schedule(
+                name, mode, _limits_text(limits), chosen, on, plan.warnings
+            )
+        else:
+            structured_logger.logger.log_cheapest_hours_schedule(
+                name,
+                int(appliance["HoursPerDay"]),
+                float(appliance.get("Spread", DEFAULT_SPREAD)),
+                chosen,
+                on,
+            )
     output["on"] = [bool(state) for state in states]
     return output
 
