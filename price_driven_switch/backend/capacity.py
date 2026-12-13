@@ -225,7 +225,11 @@ def effective_limit_kw(max_power_kw: float, soft_cap: float | None) -> float:
 
     MaxPower 0 means power limiting is off; then the soft cap alone is the
     budget. Without a soft cap MaxPower is returned unchanged.
+
+    A soft cap of 0 or less (margin at or above the step bound, free level 0)
+    counts as no capacity cap, not as a 0 kW budget: callers read a 0 limit as
+    "limiting off", which would drop MaxPower limiting too (PDS-101).
     """
-    if soft_cap is None:
+    if soft_cap is None or soft_cap <= 0:
         return max_power_kw
     return min(max_power_kw, soft_cap) if max_power_kw > 0 else soft_cap
