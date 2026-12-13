@@ -9,6 +9,8 @@ from price_driven_switch.backend.day_hours import (
 )
 from price_driven_switch.backend.grid_rent import add_grid_rent_to_prices
 
+_PRICE_SCALE = 1_000_000  # ties compared in micro-NOK, as in backend/scheduler.py
+
 
 class Prices:
     def __init__(self, price_dict: dict, settings: dict | None = None) -> None:
@@ -45,24 +47,34 @@ class Prices:
         return result
 
     @classmethod
+    def _ranked_hours(cls, prices: list[float]) -> list[int]:
+        """Hours of the day, cheapest first; tied hours interleaved.
+
+        Prices are compared in micro-NOK (like backend/scheduler.py), so totals
+        that are equal but differ by float noise (0.1 + 0.2 vs 0.3) still tie
+        and a flat day spreads the same way as an exactly flat one.
+        """
+        price_groups: dict[int, list[int]] = defaultdict(list)
+        for hour, price in enumerate(prices):
+            price_groups[round(price * _PRICE_SCALE)].append(hour)
+        return [
+            hour
+            for key in sorted(price_groups)
+            for hour in cls._interleave_hours(price_groups[key])
+        ]
+
+    @classmethod
     def hour_offsets(cls, prices: list[float]) -> list[float]:
         """Offset (0-1) of every hour: its position among the day's sorted prices.
 
-        Equal prices are interleaved so tied hours spread over the day. An
-        appliance is on in an hour when its Setpoint is >= the hour's offset.
-        Offsets span 0-1 on 23- and 25-hour (DST) days too.
+        Equal prices (to the micro-NOK) are interleaved so tied hours spread
+        over the day. An appliance is on in an hour when its Setpoint is >= the
+        hour's offset. Offsets span 0-1 on 23- and 25-hour (DST) days too.
         """
-        price_groups: dict[float, list[int]] = defaultdict(list)
-        for hour, price in enumerate(prices):
-            price_groups[price].append(hour)
-
         offsets = [0.0] * len(prices)
         last = max(len(prices) - 1, 1)
-        position = 0
-        for price in sorted(price_groups.keys()):
-            for hour in cls._interleave_hours(price_groups[price]):
-                offsets[hour] = position / last
-                position += 1
+        for position, hour in enumerate(cls._ranked_hours(prices)):
+            offsets[hour] = position / last
         return offsets
 
     @property
@@ -88,18 +100,8 @@ class Prices:
         if offset < 0 or offset > 1:
             raise ValueError("Offset must be between 0 and 1.")
 
-        # Group hours by price and interleave to match offset_now logic
-        price_groups: dict[float, list[int]] = defaultdict(list)
-        for hour, price in enumerate(prices):
-            price_groups[price].append(hour)
-
-        # Build sorted list with interleaved hours within each price tier
-        sorted_pairs = []
-        for price in sorted(price_groups.keys()):
-            hours = price_groups[price]
-            interleaved = self._interleave_hours(hours)
-            for hour in interleaved:
-                sorted_pairs.append((hour, price))
+        # Same order as hour_offsets: price, ties interleaved
+        sorted_pairs = [(hour, prices[hour]) for hour in self._ranked_hours(prices)]
 
         # Calculate the position corresponding to the given offset
         position = int(round(offset * max(len(sorted_pairs) - 1, 1)))
