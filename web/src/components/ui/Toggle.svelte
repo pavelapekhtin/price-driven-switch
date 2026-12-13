@@ -6,8 +6,14 @@
   let {
     label,
     checked,
+    disabled = false,
     onchange,
-  }: { label: string; checked: boolean; onchange: (checked: boolean) => void } = $props();
+  }: {
+    label: string;
+    checked: boolean;
+    disabled?: boolean;
+    onchange: (checked: boolean) => void;
+  } = $props();
 </script>
 
 <button
@@ -15,6 +21,7 @@
   role="switch"
   class="toggle"
   aria-checked={checked}
+  {disabled}
   onclick={() => onchange(!checked)}
 >
   <span class="label">{label}</span>
@@ -36,6 +43,15 @@
     border: 0;
     text-align: left;
     cursor: pointer;
+  }
+
+  .toggle:disabled {
+    color: var(--mut);
+    cursor: not-allowed;
+  }
+
+  .toggle:disabled .track {
+    border-style: dashed;
   }
 
   .label {

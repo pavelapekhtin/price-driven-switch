@@ -495,6 +495,67 @@
         "title": "CapacityResponse",
         "type": "object"
       },
+      "CapacitySettings": {
+        "properties": {
+          "margin_kw": {
+            "description": "Settings.Capacity.MarginKw",
+            "title": "Margin Kw",
+            "type": "number"
+          },
+          "margin_limit_kw": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Margins must stay below this: the lowest step bound of any tariff period (none: no tariff)",
+            "title": "Margin Limit Kw"
+          },
+          "next_tariff_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ValidFrom of the next tariff period, if one is configured",
+            "title": "Next Tariff From"
+          },
+          "protect": {
+            "description": "Settings.Capacity.ProtectCapacityStep",
+            "title": "Protect",
+            "type": "boolean"
+          },
+          "tariff_valid_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ValidFrom of the tariff period in force today (none: no tariff)",
+            "title": "Tariff Valid From"
+          }
+        },
+        "required": [
+          "protect",
+          "margin_kw",
+          "margin_limit_kw",
+          "tariff_valid_from",
+          "next_tariff_from"
+        ],
+        "title": "CapacitySettings",
+        "type": "object"
+      },
       "CapacityStepOut": {
         "properties": {
           "index": {
@@ -532,6 +593,29 @@
           "price_per_month"
         ],
         "title": "CapacityStepOut",
+        "type": "object"
+      },
+      "CapacityUpdate": {
+        "description": "Capacity-step protection (PDS-050, PDS-103); the tariff is not edited here.",
+        "properties": {
+          "margin_kw": {
+            "description": "Settings.Capacity.MarginKw; must also stay below margin_limit_kw",
+            "maximum": 5.0,
+            "minimum": 0.0,
+            "title": "Margin Kw",
+            "type": "number"
+          },
+          "protect": {
+            "description": "Settings.Capacity.ProtectCapacityStep",
+            "title": "Protect",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "protect",
+          "margin_kw"
+        ],
+        "title": "CapacityUpdate",
         "type": "object"
       },
       "CurrentState": {
@@ -724,6 +808,26 @@
         "title": "HistoryProfile",
         "type": "object"
       },
+      "HistorySettings": {
+        "properties": {
+          "recording": {
+            "description": "Settings.HistoryRecording",
+            "title": "Recording",
+            "type": "boolean"
+          },
+          "retention_months": {
+            "description": "Settings.HistoryRetentionMonths",
+            "title": "Retention Months",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "recording",
+          "retention_months"
+        ],
+        "title": "HistorySettings",
+        "type": "object"
+      },
       "HistoryStatus": {
         "properties": {
           "appliance_hours": {
@@ -802,6 +906,29 @@
           "last_sync_at"
         ],
         "title": "HistoryStatus",
+        "type": "object"
+      },
+      "HistoryUpdate": {
+        "description": "Consumption history recording (PDS-039, PDS-103).",
+        "properties": {
+          "recording": {
+            "description": "Settings.HistoryRecording",
+            "title": "Recording",
+            "type": "boolean"
+          },
+          "retention_months": {
+            "description": "Settings.HistoryRetentionMonths",
+            "maximum": 36.0,
+            "minimum": 1.0,
+            "title": "Retention Months",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "recording",
+          "retention_months"
+        ],
+        "title": "HistoryUpdate",
         "type": "object"
       },
       "HourOverride": {
@@ -1701,8 +1828,14 @@
             "title": "Appliances",
             "type": "array"
           },
+          "capacity": {
+            "$ref": "#/components/schemas/CapacitySettings"
+          },
           "grid_rent": {
             "$ref": "#/components/schemas/GridRentSettings"
+          },
+          "history": {
+            "$ref": "#/components/schemas/HistorySettings"
           },
           "power_limit": {
             "$ref": "#/components/schemas/PowerLimitSettings"
@@ -1723,7 +1856,9 @@
           "price",
           "grid_rent",
           "tibber",
-          "stagger"
+          "stagger",
+          "capacity",
+          "history"
         ],
         "title": "SettingsResponse",
         "type": "object"
@@ -2896,6 +3031,48 @@
         ]
       }
     },
+    "/api/ui/settings/capacity": {
+      "put": {
+        "description": "Capacity-step protection on/off and its margin (PDS-103).\n\nThe margin must stay below the lowest step bound of every tariff period;\nthe tariff periods themselves are never changed here.",
+        "operationId": "set_capacity_api_ui_settings_capacity_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CapacityUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CapacitySettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Capacity",
+        "tags": [
+          "ui"
+        ]
+      }
+    },
     "/api/ui/settings/grid-rent": {
       "put": {
         "description": "Replace the base tariff and the dated tariff periods (stored sorted).",
@@ -2933,6 +3110,48 @@
           }
         },
         "summary": "Set Grid Rent",
+        "tags": [
+          "ui"
+        ]
+      }
+    },
+    "/api/ui/settings/history": {
+      "put": {
+        "description": "Consumption history recording on/off and its retention (PDS-103).",
+        "operationId": "set_history_api_ui_settings_history_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HistoryUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistorySettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set History",
         "tags": [
           "ui"
         ]

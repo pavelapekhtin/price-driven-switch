@@ -338,6 +338,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/ui/settings/capacity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Capacity
+         * @description Capacity-step protection on/off and its margin (PDS-103).
+         *
+         *     The margin must stay below the lowest step bound of every tariff period;
+         *     the tariff periods themselves are never changed here.
+         */
+        put: operations["set_capacity_api_ui_settings_capacity_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/ui/settings/grid-rent": {
         parameters: {
             query?: never;
@@ -351,6 +374,26 @@ export interface paths {
          * @description Replace the base tariff and the dated tariff periods (stored sorted).
          */
         put: operations["set_grid_rent_api_ui_settings_grid_rent_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ui/settings/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set History
+         * @description Consumption history recording on/off and its retention (PDS-103).
+         */
+        put: operations["set_history_api_ui_settings_history_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -799,6 +842,34 @@ export interface components {
              */
             tariff_valid_from: string | null;
         };
+        /** CapacitySettings */
+        CapacitySettings: {
+            /**
+             * Margin Kw
+             * @description Settings.Capacity.MarginKw
+             */
+            margin_kw: number;
+            /**
+             * Margin Limit Kw
+             * @description Margins must stay below this: the lowest step bound of any tariff period (none: no tariff)
+             */
+            margin_limit_kw: number | null;
+            /**
+             * Next Tariff From
+             * @description ValidFrom of the next tariff period, if one is configured
+             */
+            next_tariff_from: string | null;
+            /**
+             * Protect
+             * @description Settings.Capacity.ProtectCapacityStep
+             */
+            protect: boolean;
+            /**
+             * Tariff Valid From
+             * @description ValidFrom of the tariff period in force today (none: no tariff)
+             */
+            tariff_valid_from: string | null;
+        };
         /** CapacityStepOut */
         CapacityStepOut: {
             /**
@@ -821,6 +892,22 @@ export interface components {
              * @description Averages up to and including this (none: open top step)
              */
             upper_kw: number | null;
+        };
+        /**
+         * CapacityUpdate
+         * @description Capacity-step protection (PDS-050, PDS-103); the tariff is not edited here.
+         */
+        CapacityUpdate: {
+            /**
+             * Margin Kw
+             * @description Settings.Capacity.MarginKw; must also stay below margin_limit_kw
+             */
+            margin_kw: number;
+            /**
+             * Protect
+             * @description Settings.Capacity.ProtectCapacityStep
+             */
+            protect: boolean;
         };
         /** CurrentState */
         CurrentState: {
@@ -908,6 +995,19 @@ export interface components {
              */
             since: string;
         };
+        /** HistorySettings */
+        HistorySettings: {
+            /**
+             * Recording
+             * @description Settings.HistoryRecording
+             */
+            recording: boolean;
+            /**
+             * Retention Months
+             * @description Settings.HistoryRetentionMonths
+             */
+            retention_months: number;
+        };
         /** HistoryStatus */
         HistoryStatus: {
             /**
@@ -940,6 +1040,22 @@ export interface components {
              * @description Hours with realtime power summaries
              */
             realtime_hours: number;
+            /**
+             * Recording
+             * @description Settings.HistoryRecording
+             */
+            recording: boolean;
+            /**
+             * Retention Months
+             * @description Settings.HistoryRetentionMonths
+             */
+            retention_months: number;
+        };
+        /**
+         * HistoryUpdate
+         * @description Consumption history recording (PDS-039, PDS-103).
+         */
+        HistoryUpdate: {
             /**
              * Recording
              * @description Settings.HistoryRecording
@@ -1365,7 +1481,9 @@ export interface components {
         SettingsResponse: {
             /** Appliances */
             appliances: components["schemas"]["ApplianceSettings"][];
+            capacity: components["schemas"]["CapacitySettings"];
             grid_rent: components["schemas"]["GridRentSettings"];
+            history: components["schemas"]["HistorySettings"];
             power_limit: components["schemas"]["PowerLimitSettings"];
             price: components["schemas"]["PriceSettings"];
             stagger: components["schemas"]["StaggerSettings"];
@@ -2035,6 +2153,39 @@ export interface operations {
             };
         };
     };
+    set_capacity_api_ui_settings_capacity_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CapacityUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CapacitySettings"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     set_grid_rent_api_ui_settings_grid_rent_put: {
         parameters: {
             query?: never;
@@ -2055,6 +2206,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GridRentSettings"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_history_api_ui_settings_history_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HistoryUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistorySettings"];
                 };
             };
             /** @description Validation Error */

@@ -19,6 +19,11 @@ from price_driven_switch.api import capacity_services
 from price_driven_switch.api import ui_schemas as s
 from price_driven_switch.api.state import AppState
 from price_driven_switch.backend.app_version import app_version
+from price_driven_switch.backend.capacity import (
+    CapacityConfig,
+    capacity_config,
+    period_for,
+)
 from price_driven_switch.backend.configuration import (
     PATH_SETTINGS,
     load_settings_file,
@@ -42,6 +47,7 @@ from price_driven_switch.backend.grid_rent import (
     is_weekend_or_holiday,
     night_window_hours,
 )
+from price_driven_switch.backend.history_recorder import DEFAULT_RETENTION_MONTHS
 from price_driven_switch.backend.overrides import (
     DayOverrides,
     OverrideStore,
@@ -600,6 +606,64 @@ def set_stagger(stagger: s.StaggerSettings) -> s.StaggerSettings:
     return stagger_out(update_settings(mutate))
 
 
+def capacity_margin_limit_kw(config: CapacityConfig) -> float | None:
+    """The lowest first-step bound of any tariff period.
+
+    A margin at or above it gives a soft cap of 0 in that step, which PDS-101
+    reads as "no capacity cap"; the UI keeps margins below it instead.
+    """
+    bounds = [p.Steps[0].UpToKw for p in config.Periods if p.Steps[0].UpToKw]
+    return float(min(bounds)) if bounds else None
+
+
+def capacity_settings_out(settings: dict[str, Any]) -> s.CapacitySettings:
+    config = capacity_config(settings)
+    today = now().date()
+    current = period_for(config, today)
+    later = [p.ValidFrom for p in config.Periods if p.ValidFrom > today]
+    return s.CapacitySettings(
+        protect=config.ProtectCapacityStep,
+        margin_kw=config.MarginKw,
+        margin_limit_kw=capacity_margin_limit_kw(config),
+        tariff_valid_from=current.ValidFrom if current else None,
+        next_tariff_from=min(later) if later else None,
+    )
+
+
+def set_capacity(update: s.CapacityUpdate) -> s.CapacitySettings:
+    """Only ProtectCapacityStep and MarginKw change; the tariff periods stay."""
+
+    def mutate(data: dict[str, Any]) -> None:
+        limit = capacity_margin_limit_kw(capacity_config(data))
+        if limit is not None and update.margin_kw >= limit:
+            raise ValueError(
+                f"margin_kw must be below the lowest capacity step ({limit:g} kW)"
+            )
+        section = data["Settings"].setdefault("Capacity", {})
+        section["ProtectCapacityStep"] = update.protect
+        section["MarginKw"] = update.margin_kw
+
+    return capacity_settings_out(update_settings(mutate))
+
+
+def history_settings_out(settings: dict[str, Any]) -> s.HistorySettings:
+    section = _settings_section(settings)
+    return s.HistorySettings(
+        recording=bool(section.get("HistoryRecording", True)),
+        retention_months=int(
+            section.get("HistoryRetentionMonths", DEFAULT_RETENTION_MONTHS)
+        ),
+    )
+
+
+def set_history(update: s.HistoryUpdate) -> s.HistorySettings:
+    def mutate(data: dict[str, Any]) -> None:
+        data["Settings"]["HistoryRecording"] = update.recording
+        data["Settings"]["HistoryRetentionMonths"] = update.retention_months
+
+    return history_settings_out(update_settings(mutate))
+
+
 def price_settings_out(settings: dict[str, Any]) -> s.PriceSettings:
     section = _settings_section(settings)
     return s.PriceSettings(
@@ -620,6 +684,8 @@ def settings_out(settings: dict[str, Any]) -> s.SettingsResponse:
         grid_rent=grid_rent_out(_settings_section(settings).get("GridRent", {})),
         tibber=s.TibberTokenStatus(token_configured=token_configured()),
         stagger=stagger_out(settings),
+        capacity=capacity_settings_out(settings),
+        history=history_settings_out(settings),
     )
 
 

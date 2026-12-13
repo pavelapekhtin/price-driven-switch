@@ -45,6 +45,14 @@ function settingsFixture(): SettingsResponse {
     },
     tibber: { token_configured: true },
     stagger: { enabled: false, tolerance: 0.05, baseline_kw: 0 },
+    capacity: {
+      protect: false,
+      margin_kw: 1,
+      margin_limit_kw: 2,
+      tariff_valid_from: "2026-01-01",
+      next_tariff_from: "2027-01-01",
+    },
+    history: { recording: true, retention_months: 13 },
   };
 }
 
@@ -68,6 +76,8 @@ function setup(
     "PUT api/ui/settings/price": (b) => json(b),
     "PUT api/ui/settings/power-limit": (b) => json(b),
     "PUT api/ui/settings/stagger": (b) => json(b),
+    "PUT api/ui/settings/capacity": (b) => json({ ...data.capacity, ...(b as object) }),
+    "PUT api/ui/settings/history": (b) => json(b),
     "PUT api/ui/settings/grid-rent": (b) => json(b),
     "POST api/ui/settings/appliances": (b) => json(b, 201),
     "DELETE api/ui/settings/appliances/Floor%20heating": () => new Response(null, { status: 204 }),
@@ -110,6 +120,8 @@ describe("Settings page", () => {
       s.appliances.title,
       s.powerLimit.title,
       s.stagger.title,
+      s.capacity.title,
+      s.history.title,
       s.price.title,
       s.gridRent.title,
       s.tibber.title,
@@ -184,6 +196,77 @@ describe("Settings page", () => {
     await within(section).findByText(s.save.saved);
     expect(calls("PUT api/ui/settings/stagger")).toEqual([
       { enabled: true, tolerance: 0.05, baseline_kw: 0 },
+    ]);
+  });
+
+  it("turns capacity protection on and saves the margin", async () => {
+    const { calls } = setup();
+    await loaded();
+    const section = screen.getByRole("region", { name: s.capacity.title });
+    expect(within(section).getByText(s.capacity.note)).toBeTruthy();
+    expect(
+      within(section).getByText("Steps in force since 1 Jan 2026, new table from 1 Jan 2027."),
+    ).toBeTruthy();
+    await fireEvent.click(within(section).getByRole("switch", { name: s.capacity.protect }));
+    await within(section).findByText(s.save.saved);
+    const margin = within(section).getByLabelText(new RegExp(s.capacity.margin));
+    expect(margin.getAttribute("max")).toBe("1.9");
+    expect(margin.getAttribute("step")).toBe("0.5");
+    await fireEvent.input(margin, { target: { value: "1.5" } });
+    await waitFor(() => expect(calls("PUT api/ui/settings/capacity")).toHaveLength(2));
+    expect(calls("PUT api/ui/settings/capacity")).toEqual([
+      { protect: true, margin_kw: 1 },
+      { protect: true, margin_kw: 1.5 },
+    ]);
+  });
+
+  it("does not save a margin at or above the lowest step", async () => {
+    const { calls } = setup();
+    await loaded();
+    const section = screen.getByRole("region", { name: s.capacity.title });
+    await fireEvent.input(within(section).getByLabelText(new RegExp(s.capacity.margin)), {
+      target: { value: "2" },
+    });
+    expect(within(section).getByText(/Enter a number from 0 to 1.9/)).toBeTruthy();
+    expect(calls("PUT api/ui/settings/capacity")).toHaveLength(0);
+  });
+
+  it("disables capacity protection without a tariff", async () => {
+    const data = settingsFixture();
+    data.capacity = {
+      protect: false,
+      margin_kw: 1,
+      margin_limit_kw: null,
+      tariff_valid_from: null,
+      next_tariff_from: null,
+    };
+    const { calls } = setup({}, data);
+    await loaded();
+    const section = screen.getByRole("region", { name: s.capacity.title });
+    expect(within(section).getByText(s.capacity.noTariff)).toBeTruthy();
+    const toggle = within(section).getByRole("switch", { name: s.capacity.protect });
+    expect((toggle as HTMLButtonElement).disabled).toBe(true);
+    await fireEvent.click(toggle);
+    expect(calls("PUT api/ui/settings/capacity")).toHaveLength(0);
+  });
+
+  it("turns history recording off, saves the retention and links to Usage", async () => {
+    const { calls } = setup();
+    await loaded();
+    const section = screen.getByRole("region", { name: s.history.title });
+    expect(within(section).getByText(s.history.note)).toBeTruthy();
+    expect(
+      within(section).getByRole("link", { name: s.history.usageLink }).getAttribute("href"),
+    ).toBe("#/usage");
+    await fireEvent.click(within(section).getByRole("switch", { name: s.history.recording }));
+    await within(section).findByText(s.save.saved);
+    const months = within(section).getByLabelText(new RegExp(s.history.retention));
+    expect(months.getAttribute("max")).toBe("36");
+    await fireEvent.input(months, { target: { value: "24" } });
+    await waitFor(() => expect(calls("PUT api/ui/settings/history")).toHaveLength(2));
+    expect(calls("PUT api/ui/settings/history")).toEqual([
+      { recording: false, retention_months: 13 },
+      { recording: false, retention_months: 24 },
     ]);
   });
 

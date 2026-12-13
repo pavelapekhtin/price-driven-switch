@@ -7,7 +7,11 @@ from price_driven_switch.api import ui_services
 from price_driven_switch.api.dependencies import AppStateDep, SettingsDep
 from price_driven_switch.api.ui_schemas import (
     ApplianceSettings,
+    CapacitySettings,
+    CapacityUpdate,
     GridRentSettings,
+    HistorySettings,
+    HistoryUpdate,
     PowerLimitSettings,
     PriceSettings,
     SettingsResponse,
@@ -85,6 +89,22 @@ async def set_grid_rent(grid: GridRentSettings) -> GridRentSettings:
 async def set_stagger(stagger: StaggerSettings) -> StaggerSettings:
     """Turn joint scheduling of cheapest_hours appliances on or off (PDS-092)."""
     return _write(lambda: ui_services.set_stagger(stagger))
+
+
+@router.put("/capacity")
+async def set_capacity(capacity: CapacityUpdate) -> CapacitySettings:
+    """Capacity-step protection on/off and its margin (PDS-103).
+
+    The margin must stay below the lowest step bound of every tariff period;
+    the tariff periods themselves are never changed here.
+    """
+    return _write(lambda: ui_services.set_capacity(capacity))
+
+
+@router.put("/history")
+async def set_history(history: HistoryUpdate) -> HistorySettings:
+    """Consumption history recording on/off and its retention (PDS-103)."""
+    return _write(lambda: ui_services.set_history(history))
 
 
 @router.post("/tibber-token/check")

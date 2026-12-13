@@ -1,5 +1,5 @@
-<!-- Settings page: appliances, power limit, price, grid-rent tariff periods and
-     the Tibber connection. Every edit saves automatically, per section, with
+<!-- Settings page: appliances, power limit, price, grid-rent tariff periods,
+     capacity-step protection, history recording and the Tibber connection. Every edit saves automatically, per section, with
      the save state written out. One column on phone, two on desktop. -->
 <script lang="ts">
   import { onMount } from "svelte";
@@ -10,7 +10,9 @@
   import { strings } from "../strings";
   import AppliancesSection from "./settings/AppliancesSection.svelte";
   import { errorText } from "./settings/autosave.svelte";
+  import CapacitySection from "./settings/CapacitySection.svelte";
   import GridRentSection from "./settings/GridRentSection.svelte";
+  import HistorySection from "./settings/HistorySection.svelte";
   import PowerLimitSection from "./settings/PowerLimitSection.svelte";
   import PriceSection from "./settings/PriceSection.svelte";
   import StaggerSection from "./settings/StaggerSection.svelte";
@@ -50,6 +52,8 @@
     </div>
     <div class="column">
       <GridRentSection {client} {saveDelay} {today} bind:value={settings.grid_rent} />
+      <CapacitySection {client} {saveDelay} bind:value={settings.capacity} />
+      <HistorySection {client} {saveDelay} bind:value={settings.history} />
       <TibberSection {client} bind:value={settings.tibber} />
     </div>
   </div>

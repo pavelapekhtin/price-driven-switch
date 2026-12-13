@@ -815,6 +815,8 @@ def test_openapi_lists_ui_paths(client: TestClient) -> None:
         "/api/ui/settings/price": ["put"],
         "/api/ui/settings/grid-rent": ["put"],
         "/api/ui/settings/stagger": ["put"],
+        "/api/ui/settings/capacity": ["put"],
+        "/api/ui/settings/history": ["put"],
         "/api/ui/settings/tibber-token": ["put"],
         "/api/ui/settings/tibber-token/check": ["post"],
         "/api/ui/status": ["get"],
