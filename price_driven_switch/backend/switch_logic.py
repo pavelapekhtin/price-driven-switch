@@ -16,16 +16,21 @@ from price_driven_switch.backend.logging_utils import (
     log_switch_decision_summary,
     structured_logger,
 )
-from price_driven_switch.backend.overrides import DayOverrides
+from price_driven_switch.backend.overrides import DayOverrides, apply_overrides
 from price_driven_switch.backend.prices import Prices
 from price_driven_switch.backend.scheduler import (
+    FixedLoad,
+    MovedHour,
     ScheduleWarning,
+    StaggerAppliance,
     WindowLimits,
     cheapest_hours_in_windows,
     enforce_window_limits,
+    stagger_schedules,
 )
 
 DEFAULT_SPREAD = 0.5
+DEFAULT_STAGGER_TOLERANCE = 0.05
 
 
 def load_appliances_df(settings: dict[str, Any]) -> pd.DataFrame:
@@ -88,6 +93,7 @@ class DayPlan:
     hours: list[bool]
     base: list[bool]
     warnings: tuple[ScheduleWarning, ...] = ()
+    moved: tuple[MovedHour, ...] = ()
 
 
 def plan_day(
@@ -113,6 +119,101 @@ def plan_day(
     base = price_limit_hours(float(appliance["Setpoint"]), totals)
     result = enforce_window_limits(totals, night, base, limits)
     return DayPlan(result.hours, base, result.warnings)
+
+
+@dataclass(frozen=True)
+class StaggerConfig:
+    """Joint-scheduling parameters (PDS-092); see backend/scheduler.py."""
+
+    cap_kw: float | None
+    tolerance: float
+
+
+def stagger_config(settings: dict[str, Any]) -> StaggerConfig | None:
+    """None unless the global Stagger setting is on (the default is off).
+
+    The target cap is MaxPower minus BaselineKw (untracked load); with power
+    limiting off (MaxPower 0) there is no cap and any overlap is avoided
+    within the tolerance.
+    """
+    section = settings.get("Settings", {}) or {}
+    if not section.get("Stagger", False):
+        return None
+    max_power = float(section.get("MaxPower", 0.0))
+    baseline = float(section.get("BaselineKw", 0.0))
+    return StaggerConfig(
+        cap_kw=max_power - baseline if max_power > 0 else None,
+        tolerance=float(section.get("StaggerTolerance", DEFAULT_STAGGER_TOLERANCE)),
+    )
+
+
+def plan_appliances(
+    settings: dict[str, Any],
+    totals: list[float],
+    night: list[bool],
+    forced: dict[str, DayOverrides] | None = None,
+) -> dict[str, DayPlan]:
+    """The day's plan for every settings.toml appliance, before overrides.
+
+    The one function the switches, `/api/ui/schedule` and the preview call.
+    With Stagger off it is `plan_day` per appliance. With Stagger on the
+    cheapest_hours appliances are scheduled jointly (PDS-092): the
+    price_limit appliances' hours and all forced-on manual overrides are
+    counted as fixed load, and `DayPlan.moved` says which hours moved away
+    from which appliances.
+    """
+    appliances = settings.get("Appliances", {})
+    plans = {name: plan_day(a, totals, night) for name, a in appliances.items()}
+    config = stagger_config(settings)
+    cheapest = [name for name, a in appliances.items() if is_cheapest_hours(a)]
+    if config is None or not totals or not cheapest:
+        return plans
+    forced = forced or {}
+    fixed = [
+        FixedLoad(
+            name=name,
+            power_kw=float(a["Power"]),
+            hours=tuple(apply_overrides(plans[name].hours, forced.get(name, {}))),
+        )
+        for name, a in appliances.items()
+        if not is_cheapest_hours(a)
+    ]
+    joint = stagger_schedules(
+        totals,
+        night,
+        [
+            StaggerAppliance(
+                name=name,
+                power_kw=float(appliances[name]["Power"]),
+                priority=int(appliances[name]["Priority"]),
+                hours_per_day=int(appliances[name]["HoursPerDay"]),
+                spread=float(appliances[name].get("Spread", DEFAULT_SPREAD)),
+                limits=window_limits(appliances[name]),
+                forced=tuple(
+                    (hour, state == "on")
+                    for hour, state in sorted(forced.get(name, {}).items())
+                ),
+            )
+            for name in cheapest
+        ],
+        cap_kw=config.cap_kw,
+        tolerance=config.tolerance,
+        fixed=fixed,
+    )
+    for name in cheapest:
+        result = joint[name]
+        plans[name] = DayPlan(result.hours, result.hours, result.warnings, result.moved)
+    return plans
+
+
+def moved_text(moved: tuple[MovedHour, ...]) -> str:
+    """'moved 00, 01 to avoid overlap with Tank' (empty when nothing moved)."""
+    names = sorted({name for item in moved for name in item.avoided})
+    if not moved:
+        return ""
+    hours = ", ".join(f"{item.hour:02d}" for item in moved)
+    avoided = f" to avoid overlap with {', '.join(names)}" if names else ""
+    return f"moved {hours}{avoided}"
 
 
 def _limits_text(limits: WindowLimits) -> str:
@@ -155,7 +256,7 @@ def set_price_only_based_states(
         return output
     tz = settings_timezone(settings)
     hour = current_hour_index(tz) if hour_now is None else hour_now
-    _apply_day_schedules(output, settings, scheduled, today_prices, hour, today)
+    _apply_day_schedules(output, settings, scheduled, today_prices, hour, today, forced)
     for name, day_forced in forced.items():
         if hour in day_forced:
             on = day_forced[hour] == "on"
@@ -172,6 +273,7 @@ def _apply_day_schedules(
     today_prices: list[float] | None,
     hour: int,
     today: date | None,
+    forced: dict[str, DayOverrides] | None = None,
 ) -> None:
     """Set the current hour's state of appliances that need the day's prices."""
     if not scheduled:
@@ -183,17 +285,23 @@ def _apply_day_schedules(
     grid_config = settings.get("Settings", {}).get("GridRent", {}) or {}
     night = night_window_hours(the_date, grid_config, hours=len(prices), tz=tz)
     states = output["on"].tolist()
+    plans = plan_appliances(settings, prices, night, forced)
+    staggered = stagger_config(settings) is not None
     for name in scheduled:
         appliance = appliances[name]
         if not prices and not is_cheapest_hours(appliance):
             continue
-        plan = plan_day(appliance, prices, night)
+        plan = plans[name]
         hours = plan.hours
         on = bool(hours[min(hour, len(hours) - 1)]) if hours else False
         states[output.index.get_loc(name)] = on
         chosen = [h for h, h_on in enumerate(hours) if h_on]
         limits = window_limits(appliance)
-        if limits.active:
+        if staggered and is_cheapest_hours(appliance) and hours:
+            structured_logger.logger.log_stagger_schedule(
+                name, chosen, on, moved_text(plan.moved), plan.warnings
+            )
+        elif limits.active:
             mode = appliance.get("Mode", "price_limit")
             structured_logger.logger.log_window_schedule(
                 name, mode, _limits_text(limits), chosen, on, plan.warnings

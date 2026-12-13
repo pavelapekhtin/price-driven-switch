@@ -102,6 +102,15 @@ DayMinHours = 2   # at least 2 of the 6 hours in the day window
 NightMaxHours = 4 # at most 4 at night
 ```
 
+**Stagger appliances** (optional, default off): scheduled one by one, `cheapest_hours` appliances all pick the same cheapest hours. With `Stagger = true` in `[Settings]` they are scheduled together: the highest `Priority` number picks first, and the others avoid hours where they would push the planned load (their own power, `price_limit` appliances' expected hours and manual overrides) above the power budget minus `BaselineKw` (untracked load, default 0). Hours whose prices are within `StaggerTolerance` (a share of the day's price range, default 0.05) count as equally cheap, so on flat-price days (Norgespris) the appliances take turns. Hours per day and day/night limits are always kept; when the budget cannot be kept the schedule still runs and warns `over_cap`. Power limiting still runs last. `price_limit` appliances are never moved.
+
+```toml
+[Settings]
+Stagger = true
+StaggerTolerance = 0.05
+BaselineKw = 0.5
+```
+
 ### Grid Rent Settings
 
 Configure Norwegian grid rent rates:

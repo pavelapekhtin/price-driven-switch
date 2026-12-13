@@ -24,6 +24,11 @@ export function previewRequest(
   overrides: Schemas["HourOverride"][] = [],
 ): Schemas["PreviewRequest"] {
   return {
+    // Name, power and priority place the draft in the joint schedule when
+    // staggering is on (PDS-092); the server ignores them otherwise.
+    name: a.name,
+    power_kw: a.power_kw,
+    priority: a.priority,
     mode: a.mode,
     setpoint: a.setpoint,
     hours_per_day: a.hours_per_day,
@@ -99,4 +104,15 @@ export function windowLabels(
     day: label(s.windows.day, rate(false)),
     night: label(s.windows.night, rate(true)),
   };
+}
+
+/** Preview lines for hours moved to avoid overlap (Stagger on, PDS-092),
+ * one per set of appliances avoided, in hour order. */
+export function movedLines(moved: readonly Schemas["MovedHour"][]): string[] {
+  const groups = new Map<string, number[]>();
+  for (const m of moved) {
+    const key = m.avoided.join(", ");
+    groups.set(key, [...(groups.get(key) ?? []), m.hour]);
+  }
+  return [...groups].map(([names, hours]) => s.moved(hours.map(hourName).join(", "), names));
 }

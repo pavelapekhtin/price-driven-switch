@@ -13,6 +13,7 @@
   import GridRentSection from "./settings/GridRentSection.svelte";
   import PowerLimitSection from "./settings/PowerLimitSection.svelte";
   import PriceSection from "./settings/PriceSection.svelte";
+  import StaggerSection from "./settings/StaggerSection.svelte";
   import TibberSection from "./settings/TibberSection.svelte";
 
   let {
@@ -44,6 +45,7 @@
     <div class="column">
       <AppliancesSection {client} bind:value={settings.appliances} />
       <PowerLimitSection {client} {saveDelay} bind:value={settings.power_limit} />
+      <StaggerSection {client} {saveDelay} bind:value={settings.stagger} />
       <PriceSection {client} {saveDelay} bind:value={settings.price} />
     </div>
     <div class="column">

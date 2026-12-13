@@ -14,6 +14,7 @@
   import {
     NO_CAP,
     capToStepper,
+    movedLines,
     previewRequest,
     setWindowLimit,
     stateLine,
@@ -345,6 +346,9 @@
           <Banner title={s.warnings[warning]} />
         {/each}
         <p class="summary">{summaryText(preview.summary)}</p>
+        {#each movedLines(preview.moved) as line (line)}
+          <p class="help">{line}</p>
+        {/each}
         <HourChart
           totals={shownPrices.hours.map((h) => h.total)}
           night={shownPrices.hours.map((h) => h.night)}

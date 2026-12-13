@@ -124,6 +124,14 @@
             "title": "Mode",
             "type": "string"
           },
+          "moved": {
+            "description": "Hours moved away to avoid overlap (Stagger on); else empty",
+            "items": {
+              "$ref": "#/components/schemas/MovedHour"
+            },
+            "title": "Moved",
+            "type": "array"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -157,7 +165,8 @@
               "enum": [
                 "minimums_exceed_total",
                 "caps_below_total",
-                "minimum_exceeds_window"
+                "minimum_exceeds_window",
+                "over_cap"
               ],
               "type": "string"
             },
@@ -179,6 +188,7 @@
           "hours",
           "forced",
           "warnings",
+          "moved",
           "current"
         ],
         "title": "ApplianceSchedule",
@@ -603,6 +613,30 @@
         "title": "LogsResponse",
         "type": "object"
       },
+      "MovedHour": {
+        "description": "With Stagger on: an hour the appliance would run on its own but gave up\nto avoid overlapping other appliances (PDS-092).",
+        "properties": {
+          "avoided": {
+            "description": "Appliances on in that hour",
+            "items": {
+              "type": "string"
+            },
+            "title": "Avoided",
+            "type": "array"
+          },
+          "hour": {
+            "description": "Position in the day's hourly price list",
+            "title": "Hour",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "hour",
+          "avoided"
+        ],
+        "title": "MovedHour",
+        "type": "object"
+      },
       "NightWindow": {
         "properties": {
           "end": {
@@ -769,6 +803,18 @@
             "title": "Mode",
             "type": "string"
           },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The appliance the draft is for; with Stagger on the preview is its share of the joint schedule, the stored settings of the other appliances included",
+            "title": "Name"
+          },
           "night_max_hours": {
             "anyOf": [
               {
@@ -798,6 +844,32 @@
             },
             "title": "Overrides",
             "type": "array"
+          },
+          "power_kw": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Draft power; default: the stored one",
+            "title": "Power Kw"
+          },
+          "priority": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Draft priority; default: the stored one",
+            "title": "Priority"
           },
           "setpoint": {
             "default": 0.5,
@@ -871,6 +943,14 @@
             "title": "Hours",
             "type": "array"
           },
+          "moved": {
+            "description": "Hours moved away to avoid overlap (Stagger on); else empty",
+            "items": {
+              "$ref": "#/components/schemas/MovedHour"
+            },
+            "title": "Moved",
+            "type": "array"
+          },
           "published": {
             "title": "Published",
             "type": "boolean"
@@ -883,7 +963,8 @@
               "enum": [
                 "minimums_exceed_total",
                 "caps_below_total",
-                "minimum_exceeds_window"
+                "minimum_exceeds_window",
+                "over_cap"
               ],
               "type": "string"
             },
@@ -899,7 +980,8 @@
           "summary",
           "warnings",
           "cutoff",
-          "forced"
+          "forced",
+          "moved"
         ],
         "title": "PreviewResponse",
         "type": "object"
@@ -1154,6 +1236,9 @@
           "price": {
             "$ref": "#/components/schemas/PriceSettings"
           },
+          "stagger": {
+            "$ref": "#/components/schemas/StaggerSettings"
+          },
           "tibber": {
             "$ref": "#/components/schemas/TibberTokenStatus"
           }
@@ -1163,9 +1248,39 @@
           "power_limit",
           "price",
           "grid_rent",
-          "tibber"
+          "tibber",
+          "stagger"
         ],
         "title": "SettingsResponse",
+        "type": "object"
+      },
+      "StaggerSettings": {
+        "description": "Joint scheduling of cheapest_hours appliances (PDS-092).",
+        "properties": {
+          "baseline_kw": {
+            "description": "Untracked load; the target cap is the power budget minus it",
+            "minimum": 0.0,
+            "title": "Baseline Kw",
+            "type": "number"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "tolerance": {
+            "description": "Share of the day's price range within which hours count as equally cheap, so appliances may alternate between them",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Tolerance",
+            "type": "number"
+          }
+        },
+        "required": [
+          "enabled",
+          "tolerance",
+          "baseline_kw"
+        ],
+        "title": "StaggerSettings",
         "type": "object"
       },
       "StatusResponse": {
@@ -2259,6 +2374,48 @@
           }
         },
         "summary": "Set Price",
+        "tags": [
+          "ui"
+        ]
+      }
+    },
+    "/api/ui/settings/stagger": {
+      "put": {
+        "description": "Turn joint scheduling of cheapest_hours appliances on or off (PDS-092).",
+        "operationId": "set_stagger_api_ui_settings_stagger_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaggerSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaggerSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Stagger",
         "tags": [
           "ui"
         ]
