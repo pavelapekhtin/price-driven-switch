@@ -104,6 +104,17 @@ class HourRecorder:
             entry.sum_w += float(watts)
             entry.count += 1
 
+    def mean_kw(self, start: datetime) -> float | None:
+        """Mean realtime power of the hour starting at `start` so far, kW.
+
+        Only hours not flushed yet (the running hour) are held here.
+        """
+        with self.lock:
+            entry = self.power.get(start)
+            if entry is None or entry.count == 0:
+                return None
+            return entry.sum_w / entry.count / 1000
+
     def clear(self) -> None:
         with self.lock:
             self.decisions.clear()

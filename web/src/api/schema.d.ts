@@ -44,6 +44,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/ui/capacity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Capacity
+         * @description Month-to-date capacity peaks, step, headroom and step prices (PDS-050).
+         *
+         *     Read-only: reads config/history.sqlite3 and the running hour's realtime
+         *     samples in memory; never calls Tibber, never writes.
+         */
+        get: operations["capacity_api_ui_capacity_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/ui/history/peaks": {
         parameters: {
             query?: never;
@@ -675,6 +698,129 @@ export interface components {
              * @default 0.5
              */
             spread: number;
+        };
+        /** CapacityPeakOut */
+        CapacityPeakOut: {
+            /**
+             * Day
+             * Format: date
+             * @description Local date of the peak
+             */
+            day: string;
+            /**
+             * Kw
+             * @description The hour's average kW
+             */
+            kw: number;
+            /**
+             * Live
+             * @description The running hour, its mean so far
+             */
+            live: boolean;
+            /**
+             * Start
+             * Format: date-time
+             * @description Start of the peak hour
+             */
+            start: string;
+        };
+        /** CapacityResponse */
+        CapacityResponse: {
+            /**
+             * Average Kw
+             * @description Mean of the peaks so far
+             */
+            average_kw: number | null;
+            /**
+             * Complete
+             * @description As many peaks as the rule counts
+             */
+            complete: boolean;
+            /**
+             * Headroom Down Kw
+             * @description kW the average must fall to reach the step below
+             */
+            headroom_down_kw: number | null;
+            /**
+             * Headroom Up Kw
+             * @description kW the average can still rise within the step
+             */
+            headroom_up_kw: number | null;
+            /**
+             * Lower Step Saving Per Month
+             * @description kr per month saved in the step below
+             */
+            lower_step_saving_per_month: number | null;
+            /**
+             * Margin Kw
+             * @description Settings.Capacity.MarginKw
+             */
+            margin_kw: number;
+            /**
+             * Month
+             * @description Local month, YYYY-MM
+             */
+            month: string;
+            /**
+             * Next Step Extra Per Month
+             * @description Extra kr per month in the step above
+             */
+            next_step_extra_per_month: number | null;
+            /**
+             * One Per Day
+             * @description At most one peak per day
+             */
+            one_per_day: boolean;
+            /**
+             * Peak Count
+             * @description How many peaks the step averages
+             */
+            peak_count: number;
+            /**
+             * Peaks
+             * @description Month-to-date, highest first
+             */
+            peaks: components["schemas"]["CapacityPeakOut"][];
+            /**
+             * Protect
+             * @description Settings.Capacity.ProtectCapacityStep
+             */
+            protect: boolean;
+            /**
+             * Soft Cap Kw
+             * @description The step's upper bound minus the margin
+             */
+            soft_cap_kw: number | null;
+            /** @description Step of the average */
+            step: components["schemas"]["CapacityStepOut"] | null;
+            /**
+             * Tariff Valid From
+             * @description ValidFrom of the tariff period in force (none: no tariff)
+             */
+            tariff_valid_from: string | null;
+        };
+        /** CapacityStepOut */
+        CapacityStepOut: {
+            /**
+             * Index
+             * @description 1-based step number in the tariff
+             */
+            index: number;
+            /**
+             * Lower Kw
+             * @description Averages above this fall in the step
+             */
+            lower_kw: number;
+            /**
+             * Price Per Month
+             * @description kr per month including VAT
+             */
+            price_per_month: number;
+            /**
+             * Upper Kw
+             * @description Averages up to and including this (none: open top step)
+             */
+            upper_kw: number | null;
         };
         /** CurrentState */
         CurrentState: {
@@ -1411,6 +1557,26 @@ export interface operations {
                     "application/json": {
                         [key: string]: number;
                     };
+                };
+            };
+        };
+    };
+    capacity_api_ui_capacity_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CapacityResponse"];
                 };
             };
         };

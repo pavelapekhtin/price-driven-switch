@@ -13,6 +13,8 @@ from dotenv import load_dotenv, set_key
 from loguru import logger
 from pydantic import BaseModel, Field, model_validator
 
+from price_driven_switch.backend.capacity import CapacityConfig
+
 load_dotenv("price_driven_switch/config/.env", verbose=True)
 
 PATH_SETTINGS = "price_driven_switch/config/settings.toml"
@@ -251,6 +253,9 @@ class Settings(BaseModel):
     # Consumption history in config/history.sqlite3 (PDS-039).
     HistoryRecording: bool = True
     HistoryRetentionMonths: int = Field(default=13, ge=1, le=120)
+    # Capacity tariff steps and the "protect the step" soft cap (PDS-050),
+    # default off; see backend/capacity.py.
+    Capacity: CapacityConfig = Field(default_factory=CapacityConfig)
 
 
 class TomlStructure(BaseModel):

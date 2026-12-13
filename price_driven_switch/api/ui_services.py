@@ -15,6 +15,7 @@ from zoneinfo import ZoneInfo
 
 from loguru import logger
 
+from price_driven_switch.api import capacity_services
 from price_driven_switch.api import ui_schemas as s
 from price_driven_switch.api.state import AppState
 from price_driven_switch.backend.configuration import (
@@ -318,9 +319,15 @@ def build_schedule(
     forced_day = store.day_all(the_date, today=now().date())
     forced_tomorrow = store.day_all(the_date + timedelta(days=1), today=now().date())
     # The switches' own planner, so a staggered schedule (PDS-092) matches too.
-    plans = plan_appliances(settings, totals, night, forced_day)
+    # With Stagger and the capacity soft cap on (PDS-050), the same target cap.
+    soft_cap = capacity_services.current_stagger_soft_cap(settings)
+    plans = plan_appliances(settings, totals, night, forced_day, soft_cap_kw=soft_cap)
     tomorrow_plans = plan_appliances(
-        settings, tomorrow_totals, tomorrow_night, forced_tomorrow
+        settings,
+        tomorrow_totals,
+        tomorrow_night,
+        forced_tomorrow,
+        soft_cap_kw=soft_cap,
     )
     appliances = []
     for name, appliance in settings.get("Appliances", {}).items():
@@ -374,6 +381,7 @@ def build_preview(
         totals,
         day_night(settings, request.day, len(totals)),
         {**stored_forced, name: forced},
+        soft_cap_kw=capacity_services.current_stagger_soft_cap(settings),
     )[name]
     hours = apply_overrides(plan.hours, forced)
     summary = schedule_summary([total * 100 for total in totals], hours)
