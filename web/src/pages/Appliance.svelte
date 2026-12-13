@@ -28,6 +28,7 @@
   } from "../domain/applianceDraft";
   import { currentHourIndex } from "../domain/currentHour";
   import { hourName } from "../domain/hourLabel";
+  import { stepHour } from "../domain/roving";
   import {
     canOverride,
     choiceOf,
@@ -363,7 +364,26 @@
         {#if selected !== null}
           {@const hour = selected}
           <div class="manual">
-            <h3>{s.manual.heading(hourName(hour))}</h3>
+            <!-- 44px steps to the neighbouring hours: a phone hour column is ~14px wide (PDS-088). -->
+            <div class="hour-step">
+              <button
+                type="button"
+                class="step"
+                aria-label={s.manual.previous}
+                disabled={stepHour(hour, -1, shownPrices.hours.length) === null}
+                onclick={() => (selected = stepHour(hour, -1, shownPrices.hours.length) ?? hour)}
+                >{s.manual.previousMark}</button
+              >
+              <h3>{s.manual.heading(hourName(hour))}</h3>
+              <button
+                type="button"
+                class="step"
+                aria-label={s.manual.next}
+                disabled={stepHour(hour, 1, shownPrices.hours.length) === null}
+                onclick={() => (selected = stepHour(hour, 1, shownPrices.hours.length) ?? hour)}
+                >{s.manual.nextMark}</button
+              >
+            </div>
             {#if canOverride(day, hour, nowHour)}
               <SegmentedControl
                 label={s.manual.label}
@@ -531,6 +551,36 @@
   h3 {
     margin: 0;
     font-size: 1rem;
+  }
+
+  .hour-step {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .hour-step h3 {
+    flex: 1;
+    text-align: center;
+  }
+
+  .step {
+    width: var(--hit);
+    height: var(--hit);
+    flex: none;
+    font: inherit;
+    font-size: 1.25rem;
+    color: var(--ink);
+    background: var(--card);
+    border: 1px solid var(--offl);
+    border-radius: var(--radius-control);
+    cursor: pointer;
+  }
+
+  .step:disabled {
+    cursor: default;
+    color: var(--mut);
+    border-style: dashed;
   }
 
   .forced {
