@@ -5,6 +5,7 @@
   import Settings from "./pages/Settings.svelte";
   import Appliance from "./pages/Appliance.svelte";
   import Dashboard from "./pages/Dashboard.svelte";
+  import Usage from "./pages/Usage.svelte";
   import { parseHash, section, type Route } from "./router";
   import { strings } from "./strings";
   import {
@@ -69,6 +70,8 @@
         <p>{strings.notFoundBody}</p>
       {:else if route.name === "status"}
         <Status />
+      {:else if route.name === "usage"}
+        <Usage />
       {:else if route.name === "settings"}
         <Settings />
       {:else if route.name === "appliance"}

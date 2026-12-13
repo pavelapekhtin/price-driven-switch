@@ -8,12 +8,14 @@ export const strings = {
     dashboard: "Dashboard",
     settings: "Settings",
     status: "Status",
+    usage: "Usage",
     back: "Back to dashboard",
   },
   pages: {
     dashboard: "Dashboard",
     settings: "Settings",
     status: "Status",
+    usage: "Usage",
     appliance: "Appliance",
     notFound: "Page not found",
   },
@@ -442,11 +444,51 @@ export const strings = {
       unknown: "Showing the last known prices. Appliances keep following them.",
       retry: "Retry",
     },
+    capacity: {
+      label: "Capacity step",
+      line: (index: number, avg: string, up: string, next: number) =>
+        `Capacity step ${index} · ${avg} kW average · ${up} kW to step ${next}`,
+      lineTop: (index: number, avg: string) => `Capacity step ${index} · ${avg} kW average`,
+      near: "Close to the next step",
+      noPeaks: "Capacity step: no peaks yet this month",
+    },
     error: {
       title: "Could not load the dashboard",
       retry: "Retry",
     },
     loading: "Loading prices",
+  },
+  // Usage page (web/src/pages/Usage.svelte).
+  usage: {
+    capacity: {
+      title: "Capacity step",
+      loading: "Loading the capacity step",
+      chip: (index: number, range: string, price: number) =>
+        `Step ${index} · ${range} · ${price} kr/month`,
+      gaugeLabel: (avg: string, range: string) => `Average ${avg} kW within ${range}`,
+      average: (kw: string) => `${kw} kW average`,
+      headroomUp: (kw: string, next: number, extra: number) =>
+        `${kw} kW below step ${next}, which costs ${extra} kr/month more`,
+      headroomDown: (kw: string, lower: number, saving: number) =>
+        `${kw} kW to step ${lower} would save ${saving} kr/month`,
+      topStep: "This is the highest step.",
+      softCap: (kw: string) => `Protection cap ${kw} kW`,
+      peaksTitle: "Highest days this month",
+      peakKw: (kw: string) => `${kw} kW`,
+      live: "this hour so far",
+      incomplete: (have: number, of: number) =>
+        `Only ${have} of ${of} days so far. The step is estimated from these.`,
+      protectOn: (cap: string) =>
+        `Protection on: appliances are held below ${cap} kW in hours that could raise the average.`,
+      protectOnNoCap: "Protection on.",
+      protectOff: "Protection off.",
+      protectLink: "Change in Settings",
+      note: "Hourly average power, as the grid company bills it. Fixed fees are not included.",
+      noTariff: "No capacity tariff configured",
+      noPeaks: "No peaks yet this month",
+      loadFailed: "Could not load the capacity step",
+      retry: "Retry",
+    },
   },
   // First-run connect screen (web/src/pages/Connect.svelte).
   connect: {

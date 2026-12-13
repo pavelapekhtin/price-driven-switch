@@ -26,6 +26,8 @@
     untilText,
   } from "../domain/dashboard";
   import { currentHourIndex } from "../domain/currentHour";
+  import { capacityView, gaugePercent, nearNextStep, stripText } from "../domain/capacity";
+  import { pollWhileVisible } from "../domain/poll";
   import { cheaperCount, tiersFor } from "../domain/tiers";
   import { href } from "../router";
   import { strings } from "../strings";
@@ -38,11 +40,13 @@
   const t = strings.dashboard;
   const POWER_MS = 10_000;
   const CLOCK_MS = 30_000;
+  const CAPACITY_MS = 60_000;
 
   let prices: Record<Day, Schemas["PricesResponse"] | null> = $state({ today: null, tomorrow: null });
   let schedules: Record<Day, Schemas["ScheduleResponse"] | null> = $state({ today: null, tomorrow: null });
   let status: Schemas["StatusResponse"] | null = $state(null);
   let priceSettings: Schemas["PriceSettings"] | null = $state(null);
+  let capacity: Schemas["CapacityResponse"] | null = $state(null);
   let loadError: string | null = $state(null);
   let sourceError = $state(false);
   let pendingSource: Source | null = $state(null);
@@ -102,6 +106,15 @@
     }
   }
 
+  async function loadCapacity() {
+    try {
+      capacity = await client.get("/api/ui/capacity");
+    } catch {
+      // No strip rather than a stale or broken one; the Usage page shows errors.
+      capacity = null;
+    }
+  }
+
   async function loadSettings() {
     try {
       priceSettings = (await client.get("/api/ui/settings")).price;
@@ -143,6 +156,8 @@
     void loadPrices();
     void loadStatus();
     void loadSettings();
+    void loadCapacity();
+    const stopCapacity = pollWhileVisible(() => void loadCapacity(), CAPACITY_MS);
 
     const power = setInterval(() => {
       if (!document.hidden) void loadStatus();
@@ -161,6 +176,7 @@
     media?.addEventListener("change", onMedia);
 
     return () => {
+      stopCapacity();
       clearInterval(power);
       clearInterval(hourly);
       document.removeEventListener("visibilitychange", onVisible);
@@ -288,6 +304,25 @@
           {/if}
         {/if}
       </section>
+
+      {#if capacity && capacityView(capacity) !== "no-tariff"}
+        {@const c = capacity}
+        {@const near = nearNextStep(c)}
+        <a class="card capacity" class:near href={href({ name: "usage" })}>
+          <span class="cap-line">
+            {#if near}<strong class="warn">{t.capacity.near}:</strong>{/if}
+            {stripText(c)}
+          </span>
+          {#if c.step && c.average_kw !== null}
+            <span class="meter cap-meter" aria-hidden="true">
+              <span class="fill" style="width: {gaugePercent(c.average_kw, c.step)}%"></span>
+              {#if c.protect && c.soft_cap_kw !== null}
+                <span class="cap" style="left: {gaugePercent(c.soft_cap_kw, c.step)}%"></span>
+              {/if}
+            </span>
+          {/if}
+        </a>
+      {/if}
     </div>
   </div>
 
@@ -391,9 +426,9 @@
     gap: var(--gap-page);
   }
 
-  /* Phone order: price source, hero, power budget. */
+  /* Phone order: price source, hero, power budget, capacity step. */
   .top {
-    grid-template-areas: "source" "hero" "power";
+    grid-template-areas: "source" "hero" "power" "capacity";
   }
 
   .side {
@@ -412,6 +447,44 @@
 
   .power {
     grid-area: power;
+  }
+
+  .capacity {
+    grid-area: capacity;
+    display: grid;
+    gap: 8px;
+    min-height: var(--hit);
+    text-decoration: none;
+    color: var(--ink);
+  }
+
+  .capacity:hover {
+    border-color: var(--offl);
+  }
+
+  .capacity.near {
+    border-color: var(--warn);
+  }
+
+  .cap-meter {
+    position: relative;
+    overflow: visible;
+  }
+
+  .cap-meter .fill {
+    border-radius: var(--radius-pill);
+    background: var(--on);
+  }
+
+  .near .cap-meter .fill {
+    background: var(--warn);
+  }
+
+  .cap-meter .cap {
+    position: absolute;
+    top: -3px;
+    bottom: -3px;
+    border-left: 2px dashed var(--mut);
   }
 
   h2 {
@@ -659,7 +732,8 @@
       grid-area: auto;
     }
 
-    .power {
+    .power,
+    .capacity {
       grid-area: auto;
     }
 
