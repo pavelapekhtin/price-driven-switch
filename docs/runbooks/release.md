@@ -37,6 +37,8 @@ docker logs --since 2m setpoint-app
 
 The app image has a `HEALTHCHECK` (python probe of `:8080/openapi.json` and `:8501/_stcore/health`, 60 s start period), so `docker compose ps` should show `(healthy)` for `setpoint-app` within about a minute of `up -d`; `(health: starting)` is normal until then and `(unhealthy)` means FastAPI or Streamlit is not answering (read `docker logs`). Check the status before the curl probes.
 
+Confirm the deployed version: `curl -fsS http://localhost:8080/api/ui/status | python3 -c 'import json,sys; print(json.load(sys.stdin)["version"])'` must print the tag you released (the Status page shows it as "Running version", the Settings footer as "Version"). Both come from `pyproject.toml`, which the image copies to `/app` (the project is not installed, so there is no package metadata); `cz bump` is its only writer. `unknown` means the file is missing from the image.
+
 A host whose own reverse proxy owns port 80 reaches the new UI by proxying to `:8080` instead of `:8501`, at the root or at a subpath with the prefix stripped (the UI uses relative asset and API URLs). That switch, and rolling it back, is an operator step outside a release.
 
 The `setpoint-config` volume keeps `settings.toml`, `prices.json` and logs across upgrades.

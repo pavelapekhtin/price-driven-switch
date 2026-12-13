@@ -1397,6 +1397,11 @@ export interface components {
             subscription: components["schemas"]["SubscriptionStatus"];
             tibber_api: components["schemas"]["TibberApiStatus"];
             tomorrow: components["schemas"]["TomorrowStatus"];
+            /**
+             * Version
+             * @description App version running in this process
+             */
+            version: string;
         };
         /** SubscriptionInfo */
         SubscriptionInfo: {

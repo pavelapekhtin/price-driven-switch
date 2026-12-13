@@ -1481,3 +1481,10 @@ def test_switches_follow_the_staggered_schedule_with_the_same_shape(
     assert early.json() == {"Boiler": 1, "Floor": 0}
     assert later.json() == {"Boiler": 0, "Floor": 1}
     assert single.json() == 1
+
+
+def test_status_reports_app_version(client: TestClient) -> None:
+    from price_driven_switch.backend.app_version import app_version
+
+    body = client.get("/api/ui/status").json()
+    assert body["version"] == app_version() != "unknown"

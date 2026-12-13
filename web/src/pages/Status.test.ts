@@ -12,6 +12,7 @@ const s = strings.status;
 const iso = (h: number, m = 0) => new Date(2026, 11, 8, h, m).toISOString();
 
 const statusBody: Schemas["StatusResponse"] = {
+  version: "9.9.9",
   tibber_api: {
     state: "ok",
     token_configured: true,
@@ -102,6 +103,12 @@ describe("Status page", () => {
     const states = screen.getByRole("region", { name: s.appliances.title });
     await within(states).findByText(strings.ui.pill.held);
     expect(await axeViolations(container)).toEqual([]);
+  });
+
+  it("shows the running version", async () => {
+    const { client } = fakeClient();
+    render(Status, { client });
+    expect(await screen.findByText(`${s.runningVersion} 9.9.9`)).toBeTruthy();
   });
 
   it("shows connections, power, appliance states and logs", async () => {

@@ -17,6 +17,7 @@ const now = new Date(2026, 11, 8, 14, 0, 0);
 
 function status(over: Partial<Schemas["StatusResponse"]> = {}): Schemas["StatusResponse"] {
   return {
+    version: "9.9.9",
     tibber_api: {
       state: "ok",
       token_configured: true,

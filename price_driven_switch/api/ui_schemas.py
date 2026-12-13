@@ -434,6 +434,7 @@ class TomorrowStatus(BaseModel):
 
 
 class StatusResponse(BaseModel):
+    version: str = Field(description="App version running in this process")
     tibber_api: TibberApiStatus
     subscription: SubscriptionStatus
     power: PowerStatus
