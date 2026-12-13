@@ -35,6 +35,8 @@ curl -fsS -H 'Accept: text/html' http://localhost:8080/ | grep -q 'id="app"' && 
 docker logs --since 2m setpoint-app
 ```
 
+The app image has a `HEALTHCHECK` (python probe of `:8080/openapi.json` and `:8501/_stcore/health`, 60 s start period), so `docker compose ps` should show `(healthy)` for `setpoint-app` within about a minute of `up -d`; `(health: starting)` is normal until then and `(unhealthy)` means FastAPI or Streamlit is not answering (read `docker logs`). Check the status before the curl probes.
+
 A host whose own reverse proxy owns port 80 reaches the new UI by proxying to `:8080` instead of `:8501`, at the root or at a subpath with the prefix stripped (the UI uses relative asset and API URLs). That switch, and rolling it back, is an operator step outside a release.
 
 The `setpoint-config` volume keeps `settings.toml`, `prices.json` and logs across upgrades.
