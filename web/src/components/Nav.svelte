@@ -19,6 +19,7 @@
     { key: "dashboard", label: strings.nav.dashboard },
     { key: "settings", label: strings.nav.settings },
     { key: "status", label: strings.nav.status },
+    { key: "usage", label: strings.nav.usage },
   ];
 </script>
 
@@ -88,6 +89,7 @@
 
   nav {
     display: flex;
+    flex-wrap: wrap;
     gap: 4px;
     margin-top: 8px;
   }
@@ -108,6 +110,11 @@
 
   /* Phone: one column; sub-pages get only the back link, the home page the nav. */
   @media (max-width: 719px) {
+    /* Four links fit a 360px phone. */
+    nav a {
+      padding: 0 10px;
+    }
+
     header:not(.home) nav {
       display: none;
     }

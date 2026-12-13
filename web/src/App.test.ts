@@ -21,6 +21,7 @@ describe("App shell", () => {
       strings.nav.dashboard,
       strings.nav.settings,
       strings.nav.status,
+      strings.nav.usage,
     ]) {
       expect(screen.getByRole("link", { name: label })).toBeTruthy();
     }
@@ -70,6 +71,23 @@ describe("App shell", () => {
       screen.getByRole("region", { name: strings.status.connections.title }),
     ).toBeTruthy();
     vi.unstubAllGlobals();
+  });
+
+  it("renders the usage page on #/usage", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+    try {
+      window.location.hash = "#/usage";
+      render(App);
+      expect(screen.getByRole("heading", { level: 1, name: strings.pages.usage })).toBeTruthy();
+      expect(screen.getByRole("link", { name: strings.nav.usage }).getAttribute("aria-current")).toBe(
+        "page",
+      );
+      expect(
+        await screen.findByRole("region", { name: strings.usage.capacity.title }),
+      ).toBeTruthy();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("offers a back link to the dashboard on sub-pages", async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { href, parseHash } from "./router";
+import { href, parseHash, section } from "./router";
 
 describe("parseHash", () => {
   it("treats an empty hash as the dashboard", () => {
@@ -11,6 +11,7 @@ describe("parseHash", () => {
   it("parses the top-level pages", () => {
     expect(parseHash("#/settings")).toEqual({ name: "settings" });
     expect(parseHash("#/status")).toEqual({ name: "status" });
+    expect(parseHash("#/usage")).toEqual({ name: "usage" });
   });
 
   it("ignores a trailing slash", () => {
@@ -43,11 +44,18 @@ describe("href", () => {
   it("builds hash links that round-trip through parseHash", () => {
     expect(href({ name: "dashboard" })).toBe("#/");
     expect(href({ name: "status" })).toBe("#/status");
+    expect(href({ name: "usage" })).toBe("#/usage");
     const link = href({ name: "appliance", params: { name: "Water heater" } });
     expect(link).toBe("#/appliance/Water%20heater");
     expect(parseHash(link)).toEqual({
       name: "appliance",
       params: { name: "Water heater" },
     });
+  });
+});
+
+describe("section", () => {
+  it("highlights Usage as its own top-level section", () => {
+    expect(section({ name: "usage" })).toBe("usage");
   });
 });

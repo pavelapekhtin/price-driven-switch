@@ -363,4 +363,73 @@ describe("Dashboard", () => {
     expect((await screen.findByRole("alert")).textContent).toContain(strings.connect.rejected);
     expect(screen.getByRole("heading", { name: strings.connect.title })).toBeTruthy();
   });
+  describe("capacity strip", () => {
+    const capacity = (over: Partial<Schemas["CapacityResponse"]> = {}): Schemas["CapacityResponse"] => ({
+      month: "2026-12",
+      protect: true,
+      margin_kw: 0.5,
+      tariff_valid_from: "2026-01-01",
+      peak_count: 3,
+      one_per_day: true,
+      peaks: [{ day: "2026-12-03", start: "2026-12-03T17:00:00+01:00", kw: 9, live: false }],
+      average_kw: 9.0,
+      complete: false,
+      step: { index: 3, lower_kw: 5, upper_kw: 10, price_per_month: 415 },
+      headroom_up_kw: 1.0,
+      headroom_down_kw: 4.0,
+      next_step_extra_per_month: 450,
+      lower_step_saving_per_month: 225,
+      soft_cap_kw: 9.5,
+      ...over,
+    });
+
+    it("shows the step, the average and the headroom, linked to the Usage page", async () => {
+      const { client } = fakeApi({ "GET /api/ui/capacity": () => capacity() });
+      render(Dashboard, { props: { client } });
+      const link = await screen.findByRole("link", { name: new RegExp(s.capacity.line(3, "9.0", "1.0", 4)) });
+      expect(link.getAttribute("href")).toBe("#/usage");
+      expect(link.textContent).not.toContain(s.capacity.near);
+      expect(link.querySelector<HTMLElement>(".cap")).toBeTruthy();
+    });
+
+    it("warns in words when the headroom is under the margin", async () => {
+      const { client } = fakeApi({
+        "GET /api/ui/capacity": () => capacity({ average_kw: 9.7, headroom_up_kw: 0.3 }),
+      });
+      render(Dashboard, { props: { client } });
+      const link = await screen.findByRole("link", { name: new RegExp(s.capacity.near) });
+      expect(link.classList.contains("near")).toBe(true);
+    });
+
+    it("leaves out the soft-cap tick when protection is off", async () => {
+      const { client } = fakeApi({ "GET /api/ui/capacity": () => capacity({ protect: false }) });
+      render(Dashboard, { props: { client } });
+      const link = await screen.findByRole("link", { name: new RegExp(s.capacity.label) });
+      expect(link.querySelector(".cap")).toBeNull();
+    });
+
+    it("is hidden without a capacity tariff or when the request fails", async () => {
+      const { client } = fakeApi({
+        "GET /api/ui/capacity": () => capacity({ tariff_valid_from: null, step: null }),
+      });
+      render(Dashboard, { props: { client } });
+      await loaded();
+      expect(screen.queryByRole("link", { name: new RegExp(s.capacity.label) })).toBeNull();
+      cleanup();
+
+      const failing = fakeApi();
+      render(Dashboard, { props: { client: failing.client } });
+      await loaded();
+      expect(screen.queryByRole("link", { name: new RegExp(s.capacity.label) })).toBeNull();
+    });
+
+    it("refetches every 60 s", async () => {
+      const { client, fetch } = fakeApi({ "GET /api/ui/capacity": () => capacity() });
+      render(Dashboard, { props: { client } });
+      await screen.findByRole("link", { name: new RegExp(s.capacity.label) });
+      const before = calls(fetch, "/api/ui/capacity");
+      vi.advanceTimersByTime(60_000);
+      expect(calls(fetch, "/api/ui/capacity")).toBe(before + 1);
+    });
+  });
 });
