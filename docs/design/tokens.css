@@ -16,16 +16,16 @@
 
   /* Price tiers (differ in lightness as well as hue) */
   --cheap: #2f78a0;
-  --norm: #a3a7ae;
+  --norm: #777b83;
   --exp: #b03a12;
   --tier-on-cheap: #ffffff; /* text on a cheap chip */
-  --tier-on-norm: #15181e;
+  --tier-on-norm: #05070a;
   --tier-on-exp: #ffffff;
 
   /* Appliance state */
   --on: #17785a;
   --onink: #ffffff; /* text on --on */
-  --offl: #82878f; /* off line, outlines of controls; 3:1 or better on --bg, --card, --z2 */
+  --offl: #74787f; /* off line, outlines of controls; 3:1 or better on --bg, --card, --z2 */
 
   /* Hour columns: alternating tint per hour, stronger tint for night */
   --z1: #ffffff;
@@ -59,7 +59,7 @@
   --exp: #e8764a;
   --on: #4cc9a0;
   --onink: #06261c;
-  --offl: #6a717d;
+  --offl: #838a96;
   --z1: #181c22;
   --z2: #20252d;
   --n1: #222b42;
@@ -82,7 +82,7 @@
     --exp: #e8764a;
     --on: #4cc9a0;
     --onink: #06261c;
-    --offl: #6a717d;
+    --offl: #838a96;
     --z1: #181c22;
     --z2: #20252d;
     --n1: #222b42;
