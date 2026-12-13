@@ -130,6 +130,8 @@ todo.md
 tester.ipynb
 prices.json
 overrides.json
+# Consumption history (PDS-039), lives in the config volume only
+history.sqlite3*
 
 # ruff
 .ruff_cache/

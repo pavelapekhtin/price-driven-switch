@@ -44,6 +44,68 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/ui/history/peaks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Peaks
+         * @description Per local month, the top hour of each of the `top` highest days.
+         */
+        get: operations["peaks_api_ui_history_peaks_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ui/history/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Profile
+         * @description Typical and peak kW per local weekday and hour over the last `days`.
+         */
+        get: operations["profile_api_ui_history_profile_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ui/history/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Status
+         * @description Whether recording is on, retention, and what the store holds.
+         *
+         *     Read-only: reads config/history.sqlite3, never calls Tibber.
+         */
+        get: operations["status_api_ui_history_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/ui/logs": {
         parameters: {
             query?: never;
@@ -674,6 +736,75 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** HistoryPeaks */
+        HistoryPeaks: {
+            /** Months */
+            months: components["schemas"]["MonthPeaksOut"][];
+        };
+        /** HistoryProfile */
+        HistoryProfile: {
+            /**
+             * Cells
+             * @description Only cells that have data
+             */
+            cells: components["schemas"]["ProfileCellOut"][];
+            /** Days */
+            days: number;
+            /**
+             * Series
+             * @description whole: whole-home consumption; baseline: minus the nominal power of appliances the app had on (hours without decisions left out)
+             * @enum {string}
+             */
+            series: "whole" | "baseline";
+            /**
+             * Since
+             * Format: date-time
+             */
+            since: string;
+        };
+        /** HistoryStatus */
+        HistoryStatus: {
+            /**
+             * Appliance Hours
+             * @description Appliance-hour decision rows stored
+             */
+            appliance_hours: number;
+            /**
+             * Consumption Hours
+             * @description Hours of Tibber consumption stored
+             */
+            consumption_hours: number;
+            /**
+             * First Hour
+             * @description Oldest consumption hour
+             */
+            first_hour: string | null;
+            /**
+             * Last Hour
+             * @description Newest consumption hour
+             */
+            last_hour: string | null;
+            /**
+             * Last Sync At
+             * @description Last successful Tibber consumption sync
+             */
+            last_sync_at: string | null;
+            /**
+             * Realtime Hours
+             * @description Hours with realtime power summaries
+             */
+            realtime_hours: number;
+            /**
+             * Recording
+             * @description Settings.HistoryRecording
+             */
+            recording: boolean;
+            /**
+             * Retention Months
+             * @description Settings.HistoryRetentionMonths
+             */
+            retention_months: number;
+        };
         /** HourOverride */
         HourOverride: {
             /**
@@ -758,6 +889,26 @@ export interface components {
             /** Lines */
             lines: components["schemas"]["LogLine"][];
         };
+        /** MonthPeaksOut */
+        MonthPeaksOut: {
+            /** Mean Top Kw */
+            mean_top_kw: number;
+            /**
+             * Month
+             * @description Local month, YYYY-MM
+             */
+            month: string;
+            /**
+             * Peaks
+             * @description Highest hour of each of the top days, highest first
+             */
+            peaks: components["schemas"]["PeakOut"][];
+            /**
+             * Realtime Max Kw
+             * @description Highest recorded realtime sample this month, if any
+             */
+            realtime_max_kw: number | null;
+        };
         /**
          * MovedHour
          * @description With Stagger on: an hour the appliance would run on its own but gave up
@@ -790,6 +941,16 @@ export interface components {
              * @enum {string}
              */
             state: "on" | "off" | "auto";
+        };
+        /** PeakOut */
+        PeakOut: {
+            /** Kw */
+            kw: number;
+            /**
+             * Start
+             * Format: date-time
+             */
+            start: string;
         };
         /** PowerLimitSettings */
         PowerLimitSettings: {
@@ -997,6 +1158,31 @@ export interface components {
              * @description Tibber has published tomorrow's spot prices
              */
             tomorrow_published: boolean;
+        };
+        /** ProfileCellOut */
+        ProfileCellOut: {
+            /**
+             * Hour
+             * @description Local clock hour 0-23
+             */
+            hour: number;
+            /** Max Kw */
+            max_kw: number;
+            /** Mean Kw */
+            mean_kw: number;
+            /** Median Kw */
+            median_kw: number;
+            /** P90 Kw */
+            p90_kw: number;
+            /** P95 Kw */
+            p95_kw: number;
+            /** Samples */
+            samples: number;
+            /**
+             * Weekday
+             * @description 0 = Monday, local time
+             */
+            weekday: number;
         };
         /** RootInfo */
         RootInfo: {
@@ -1225,6 +1411,90 @@ export interface operations {
                     "application/json": {
                         [key: string]: number;
                     };
+                };
+            };
+        };
+    };
+    peaks_api_ui_history_peaks_get: {
+        parameters: {
+            query?: {
+                months?: number;
+                top?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoryPeaks"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    profile_api_ui_history_profile_get: {
+        parameters: {
+            query?: {
+                series?: "whole" | "baseline";
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoryProfile"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    status_api_ui_history_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoryStatus"];
                 };
             };
         };

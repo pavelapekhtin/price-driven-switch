@@ -154,6 +154,23 @@ Set a maximum power limit to prevent exceeding your connection capacity:
 - **Automatic Control**: System automatically turns off low-priority appliances when limit is exceeded
 - **Disable**: Set limit to 0 to disable this feature
 
+### Consumption History
+
+The service keeps a local history of your household's power use, so typical and peak consumption by weekday and hour can be shown and used to tune the power limit and appliance settings. It stores, per hour:
+- whole-home consumption from Tibber (backfilled once, then refreshed daily);
+- what the service decided for each appliance (after manual overrides and power limiting);
+- the highest and average realtime power reading, when the realtime subscription is connected.
+
+The data lives in `config/history.sqlite3`, inside the config volume, so it survives container restarts and image updates. It never leaves your machine and is never part of the image. Two settings in `settings.toml` control it:
+
+```toml
+[Settings]
+HistoryRecording = true        # false: record nothing and make no history calls to Tibber
+HistoryRetentionMonths = 13    # rows older than this are deleted daily
+```
+
+Turning recording off keeps what is already stored; delete `config/history.sqlite3` to remove it. Read-only endpoints: `GET /api/ui/history/status`, `/api/ui/history/profile?series=whole|baseline&days=90` (median, 90th/95th percentile and max kW per weekday and hour) and `/api/ui/history/peaks?months=13&top=3` (the highest hour of the top days per month).
+
 ## API Usage
 
 ### Get Appliance States
@@ -253,6 +270,7 @@ docker-compose logs -f price-driven-switch
 price_driven_switch/
 ├── backend/           # Core logic and API
 │   ├── configuration.py  # Settings management
+│   ├── history_store.py  # Consumption history (SQLite in the config volume)
 │   ├── grid_rent.py      # Grid rent calculations
 │   ├── switch_logic.py   # Appliance control logic
 │   └── tibber_connection.py  # Tibber API integration

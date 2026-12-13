@@ -137,3 +137,18 @@ def test_limit_and_record_does_not_mutate_earlier_result() -> None:
     pd.testing.assert_frame_equal(first, snapshot)
     assert second is not first
     assert state.previous_switch_states is second
+
+
+def test_limit_and_record_feeds_the_history_recorder() -> None:
+    """PDS-039: the decision after power limiting is what history records."""
+    state = AppState()
+    services.limit_and_record(
+        price_states(), SETTINGS, state, FakeTibber(9100), log_start=False
+    )
+    entries = {name: d for (_, name), d in state.history.decisions.items()}
+    assert {name: (d.on, d.count) for name, d in entries.items()} == {
+        "Boiler 1": (0, 1),
+        "Boiler 2": (0, 1),
+        "Floor": (0, 1),
+    }
+    assert entries["Boiler 1"].power_kw == 1.5

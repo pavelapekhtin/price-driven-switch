@@ -42,3 +42,23 @@ def test_python_version_pin_is_tracked_and_311():
         pytest.skip("not a git checkout")
     assert ".python-version" in tracked
     assert (ROOT / ".python-version").read_text().strip().startswith("3.11")
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "price_driven_switch/config/history.sqlite3",
+        "price_driven_switch/config/history.sqlite3-journal",
+    ],
+)
+def test_history_store_is_gitignored(path):
+    """PDS-039: the consumption history is personal data, never committed."""
+    if not _tracked():
+        pytest.skip("not a git checkout")
+    result = subprocess.run(["git", "check-ignore", "-q", path], cwd=ROOT, check=False)
+    assert result.returncode == 0, f"{path} is not gitignored"
+
+
+def test_history_store_is_kept_out_of_the_image_build():
+    lines = (ROOT / ".dockerignore").read_text().splitlines()
+    assert "**/history.sqlite3*" in lines

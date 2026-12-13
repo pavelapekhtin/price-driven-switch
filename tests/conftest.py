@@ -290,3 +290,26 @@ def api_overrides() -> Iterator[dict]:
 
     yield app.dependency_overrides
     app.dependency_overrides.clear()
+
+
+@pytest.fixture(autouse=True)
+def history_offline(tmp_path_factory: pytest.TempPathFactory) -> Iterator[None]:
+    """PDS-039 guard: no test reaches Tibber's consumption API or the real store.
+
+    The lifespan starts the history task; its consumption client fails here
+    instead of calling out, and the store path points at a temporary file.
+    """
+    from price_driven_switch.api import history_task
+    from price_driven_switch.backend import history_store
+    from price_driven_switch.backend.consumption import ConsumptionUnavailableError
+
+    class OfflineConsumptionClient:
+        async def fetch_page(self, before: str | None) -> None:
+            raise ConsumptionUnavailableError("offline in tests")
+
+    path = tmp_path_factory.mktemp("history") / "history.sqlite3"
+    with (
+        patch.object(history_store, "PATH_HISTORY", str(path)),
+        patch.object(history_task, "ConsumptionClient", OfflineConsumptionClient),
+    ):
+        yield

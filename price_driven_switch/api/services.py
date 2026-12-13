@@ -1,11 +1,12 @@
 from collections.abc import Hashable
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any, Protocol
 
 import pandas as pd
 from fastapi import HTTPException
 
 from price_driven_switch.api.state import AppState, LimitingEvent
+from price_driven_switch.backend.day_hours import settings_timezone
 from price_driven_switch.backend.logging_utils import (
     log_switch_decision_summary,
     structured_logger,
@@ -130,6 +131,10 @@ def record_decision(
             budget_kw=float(power_limit(settings)),
             held_off=held_off,
         )
+    # Consumption history: what the app decided this hour (PDS-039).
+    state.history.observe_decision(
+        datetime.now(UTC), settings_timezone(settings), limited_states
+    )
 
 
 def create_on_status_dict(switches_df: pd.DataFrame) -> dict[Hashable | None, int]:
