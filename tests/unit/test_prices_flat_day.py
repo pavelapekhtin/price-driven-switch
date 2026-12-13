@@ -46,6 +46,12 @@ def test_distinct_prices_still_sort_by_price() -> None:
 
 
 def _chart_bar_colors(prices: list[float]) -> list[list[str]]:
+    return _chart_bar_colors_for(prices, {"Boiler": 0.5})
+
+
+def _chart_bar_colors_for(
+    prices: list[float], setpoints: dict[str, float]
+) -> list[list[str]]:
     from unittest.mock import patch
 
     import pandas as pd
@@ -54,7 +60,7 @@ def _chart_bar_colors(prices: list[float]) -> list[list[str]]:
 
     prices_df = pd.DataFrame({"Prices": prices})
     with patch.object(st_functions.st, "plotly_chart") as chart:
-        st_functions.plot_prices(prices_df, {"Boiler": 0.5}, prices, show_time=False)
+        st_functions.plot_prices(prices_df, setpoints, prices, show_time=False)
     fig = chart.call_args.args[0]
     return [list(trace.marker.color) for trace in fig.data if trace.type == "bar"]
 
@@ -62,3 +68,16 @@ def _chart_bar_colors(prices: list[float]) -> list[list[str]]:
 @pytest.mark.unit
 def test_streamlit_chart_colors_a_noisy_flat_day_like_an_exact_one() -> None:
     assert _chart_bar_colors(NOISY) == _chart_bar_colors(EXACT)
+
+
+@pytest.mark.unit
+def test_streamlit_chart_uses_switch_offsets_on_a_25_hour_day() -> None:
+    # Offsets divide by hours - 1 (24 here), not a fixed 23, so the chart
+    # colors the same hours the switch turns on on a DST autumn day.
+    prices = [0.1 + hour / 100 for hour in range(25)]
+    setpoint = 0.98
+    (colors,) = _chart_bar_colors_for(prices, {"Boiler": setpoint})
+    offsets = Prices.hour_offsets(prices)
+    on = [color != "rgba(128, 128, 128, 0.3)" for color in colors]
+    assert on == [offset < setpoint for offset in offsets]
+    assert sum(on) == 24
