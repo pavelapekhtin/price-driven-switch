@@ -18,6 +18,7 @@ from loguru import logger
 from price_driven_switch.api import capacity_services
 from price_driven_switch.api import ui_schemas as s
 from price_driven_switch.api.state import AppState
+from price_driven_switch.backend.app_version import app_version
 from price_driven_switch.backend.configuration import (
     PATH_SETTINGS,
     load_settings_file,
@@ -787,6 +788,7 @@ def build_status(
     )
     event = state.last_limiting_event
     return s.StatusResponse(
+        version=app_version(),
         tibber_api=s.TibberApiStatus(
             state=api_state,
             token_configured=configured,

@@ -1782,9 +1782,15 @@
           },
           "tomorrow": {
             "$ref": "#/components/schemas/TomorrowStatus"
+          },
+          "version": {
+            "description": "App version running in this process",
+            "title": "Version",
+            "type": "string"
           }
         },
         "required": [
+          "version",
           "tibber_api",
           "subscription",
           "power",

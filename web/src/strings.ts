@@ -150,6 +150,7 @@ export const strings = {
     loadFailed: "Cannot reach the service",
     loadFailedBody: "The page keeps trying every 10 seconds.",
     retry: "Retry",
+    runningVersion: "Running version",
     ok: "OK",
     problem: "Check",
     age: {

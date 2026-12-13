@@ -267,6 +267,8 @@
         </ul>
       </details>
     </section>
+
+    {#if status}<p class="note">{s.runningVersion} {status.version}</p>{/if}
   </div>
 </div>
 
