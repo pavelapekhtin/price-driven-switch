@@ -54,6 +54,10 @@ const nonText: [string, string, string][] = [
   ...["bg", "card", "z1", "z2"].map((bg): [string, string, string] => ["offl", bg, "control outlines"]),
   ["on", "card", "on track"],
   ["ink", "card", "focus ring, forced marks"],
+  // Chart graphics (PDS-089): the normal-tier bar and the thin off line sit on
+  // the alternating day and night hour-column tints.
+  ...["z1", "z2", "n1", "n2"].map((bg): [string, string, string] => ["norm", bg, "normal-tier bar"]),
+  ...["z1", "z2", "n1", "n2"].map((bg): [string, string, string] => ["offl", bg, "off line"]),
 ];
 
 describe.each([
@@ -64,8 +68,10 @@ describe.each([
     expect(contrast(t[fg], t[bg])).toBeGreaterThanOrEqual(4.5);
   });
 
-  it.each(nonText)("%s on %s is at least 3:1 (%s)", (fg, bg) => {
-    expect(contrast(t[fg], t[bg])).toBeGreaterThanOrEqual(3);
+  it.each(nonText)("%s on %s is at least 3:1 (%s)", (fg, bg, use) => {
+    const ratio = contrast(t[fg], t[bg]);
+    if (process.env.PDS_PRINT_CONTRAST) console.log(`${_theme} ${fg} on ${bg} (${use}): ${ratio.toFixed(2)}`);
+    expect(ratio).toBeGreaterThanOrEqual(3);
   });
 });
 
