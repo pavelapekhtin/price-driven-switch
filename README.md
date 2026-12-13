@@ -206,7 +206,7 @@ Configure your `config.json` to create switches for each appliance,
             "serialNumber": "BR001",
             "switchType": "stateful",
             "onUrl": {
-                "url": "http://192.168.10.192/api/",
+                "url": "http://<host>:8080/api/",
                 "method": "POST",
                 "body": {
                     "Boiler R": 1,
@@ -218,7 +218,7 @@ Configure your `config.json` to create switches for each appliance,
                 }
             },
             "offUrl": {
-                "url": "http://192.168.10.192/api/",
+                "url": "http://<host>:8080/api/",
                 "method": "POST",
                 "body": {
                     "Boiler R": 0,
@@ -230,7 +230,7 @@ Configure your `config.json` to create switches for each appliance,
                 }
             },
             "statusUrl": {
-                "url": "http://192.168.10.192/api/",
+                "url": "http://<host>:8080/api/",
                 "method": "GET",
                 "headers": {
                     "Content-Type": "application/json"
