@@ -110,9 +110,16 @@ class _Reference:
 
 
 def _reference(
-    settings: dict[str, Any], store: HistoryStore, moment: datetime
+    settings: dict[str, Any],
+    store: HistoryStore,
+    moment: datetime,
+    data_until: datetime | None = None,
 ) -> _Reference | None:
-    """The protected step's soft cap from finished hours; None when off."""
+    """The protected step's soft cap from finished hours; None when off.
+
+    `moment` picks the tariff period and the month; `data_until` (default the
+    start of `moment`'s hour) ends the hours read, for a moment in the future.
+    """
     config = capacity_config(settings)
     if not config.ProtectCapacityStep:
         return None
@@ -120,12 +127,13 @@ def _reference(
     period = period_for(config, moment.astimezone(tz).date())
     if period is None:
         return None
-    hours = month_hours(store, tz, moment)
+    until = min(hour_start(moment, tz), data_until or hour_start(moment, tz))
+    hours = _hours(store, _month_start(moment, tz), until)
     peaks = month_peaks(hours, tz, period.Peaks, period.OnePerDay)
     levels = [peak_average(peaks)]
     if len(peaks) < period.Peaks:
         start = _month_start(moment, tz)
-        previous = _hours(store, _previous_month_start(start, tz), start)
+        previous = _hours(store, _previous_month_start(start, tz), min(start, until))
         levels.append(
             peak_average(month_peaks(previous, tz, period.Peaks, period.OnePerDay))
         )
@@ -147,6 +155,25 @@ def stagger_soft_cap(
     """The budget for the stagger target (a day plan: no hour condition)."""
     reference = _reference(settings, store, moment)
     return reference.budget_kw if reference else None
+
+
+def tomorrow_stagger_soft_cap(
+    settings: dict[str, Any], store: HistoryStore, moment: datetime
+) -> float | None:
+    """The stagger budget for tomorrow's plan, as known at `moment` (PDS-102).
+
+    The soft cap (step bound minus margin) of the step protected at tomorrow's
+    local midnight: tomorrow's tariff period and month (a new month starts from
+    the previous month's peaks), from the hours finished by `moment`. No free
+    level: today's is about today's peak and must not raise tomorrow's budget.
+    The live switches recompute the budget each hour with that day's free
+    level, so tomorrow's real budget can only be the same or looser.
+    """
+    tz = settings_timezone(settings)
+    tomorrow = moment.astimezone(tz).date() + timedelta(days=1)
+    midnight = datetime(tomorrow.year, tomorrow.month, tomorrow.day, tzinfo=tz)
+    reference = _reference(settings, store, midnight, hour_start(moment, tz))
+    return reference.cap_kw if reference else None
 
 
 def capacity_guard(
@@ -183,6 +210,10 @@ def current_soft_cap(
 
 def current_stagger_soft_cap(settings: dict[str, Any]) -> float | None:
     return stagger_soft_cap(settings, history_store(), now())
+
+
+def current_tomorrow_stagger_soft_cap(settings: dict[str, Any]) -> float | None:
+    return tomorrow_stagger_soft_cap(settings, history_store(), now())
 
 
 def _step_out(info: Any) -> c.CapacityStepOut | None:

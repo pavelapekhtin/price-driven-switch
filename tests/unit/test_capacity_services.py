@@ -217,6 +217,58 @@ def test_stagger_soft_cap_ignores_the_hour_condition(store: HistoryStore) -> Non
     assert capacity_services.stagger_soft_cap(settings(False), store, NOW) is None
 
 
+def test_tomorrow_cap_has_no_free_level_term(store: HistoryStore) -> None:
+    # Today's budget is 9.5 (free level); tomorrow's plan gets the soft cap.
+    seed_high_free_level(store)
+    assert capacity_services.stagger_soft_cap(settings(), store, NOW) == 9.5
+    assert capacity_services.tomorrow_stagger_soft_cap(settings(), store, NOW) == 9.0
+    assert (
+        capacity_services.tomorrow_stagger_soft_cap(settings(False), store, NOW) is None
+    )
+
+
+def test_tomorrow_cap_ignores_the_running_hour(store: HistoryStore) -> None:
+    # A 20 kW running hour (not finished) must not lift tomorrow's step.
+    seed_december(store)
+    store.merge_realtime_hours([RealtimeHour(local(2026, 12, 13, 10), 21000, 20000, 9)])
+    assert capacity_services.tomorrow_stagger_soft_cap(settings(), store, NOW) == 9.0
+
+
+def test_tomorrow_cap_in_a_new_month_uses_its_tariff(store: HistoryStore) -> None:
+    # 31 Dec: tomorrow is January 2027 with no hours yet, so the step comes
+    # from December (previous month, average 9.0) under tomorrow's tariff.
+    seed_december(store)
+    section = {
+        "ProtectCapacityStep": True,
+        "MarginKw": 1.0,
+        "Periods": [
+            {
+                "ValidFrom": datetime(2026, 1, 1).date(),
+                "Steps": [{"UpToKw": 20, "PricePerMonth": 1}, {"PricePerMonth": 2}],
+            },
+            {
+                "ValidFrom": datetime(2027, 1, 1).date(),
+                "Steps": [{"UpToKw": 12, "PricePerMonth": 1}, {"PricePerMonth": 2}],
+            },
+        ],
+    }
+    new_year_eve = local(2026, 12, 31, 10)
+    # The running hour on 31 Dec is not finished and does not count.
+    store.merge_realtime_hours([RealtimeHour(new_year_eve, 21000, 20000, 9)])
+    assert (
+        capacity_services.stagger_soft_cap(
+            settings(Capacity=section), store, new_year_eve
+        )
+        == 19.0
+    )
+    assert (
+        capacity_services.tomorrow_stagger_soft_cap(
+            settings(Capacity=section), store, new_year_eve
+        )
+        == 11.0
+    )
+
+
 def test_summary_for_the_ui(store: HistoryStore) -> None:
     seed_december(store)
     recorder = HourRecorder()
