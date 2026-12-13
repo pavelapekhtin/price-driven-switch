@@ -440,6 +440,140 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "HistoryPeaks": {
+        "properties": {
+          "months": {
+            "items": {
+              "$ref": "#/components/schemas/MonthPeaksOut"
+            },
+            "title": "Months",
+            "type": "array"
+          }
+        },
+        "required": [
+          "months"
+        ],
+        "title": "HistoryPeaks",
+        "type": "object"
+      },
+      "HistoryProfile": {
+        "properties": {
+          "cells": {
+            "description": "Only cells that have data",
+            "items": {
+              "$ref": "#/components/schemas/ProfileCellOut"
+            },
+            "title": "Cells",
+            "type": "array"
+          },
+          "days": {
+            "title": "Days",
+            "type": "integer"
+          },
+          "series": {
+            "description": "whole: whole-home consumption; baseline: minus the nominal power of appliances the app had on (hours without decisions left out)",
+            "enum": [
+              "whole",
+              "baseline"
+            ],
+            "title": "Series",
+            "type": "string"
+          },
+          "since": {
+            "format": "date-time",
+            "title": "Since",
+            "type": "string"
+          }
+        },
+        "required": [
+          "series",
+          "days",
+          "since",
+          "cells"
+        ],
+        "title": "HistoryProfile",
+        "type": "object"
+      },
+      "HistoryStatus": {
+        "properties": {
+          "appliance_hours": {
+            "description": "Appliance-hour decision rows stored",
+            "title": "Appliance Hours",
+            "type": "integer"
+          },
+          "consumption_hours": {
+            "description": "Hours of Tibber consumption stored",
+            "title": "Consumption Hours",
+            "type": "integer"
+          },
+          "first_hour": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Oldest consumption hour",
+            "title": "First Hour"
+          },
+          "last_hour": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Newest consumption hour",
+            "title": "Last Hour"
+          },
+          "last_sync_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Last successful Tibber consumption sync",
+            "title": "Last Sync At"
+          },
+          "realtime_hours": {
+            "description": "Hours with realtime power summaries",
+            "title": "Realtime Hours",
+            "type": "integer"
+          },
+          "recording": {
+            "description": "Settings.HistoryRecording",
+            "title": "Recording",
+            "type": "boolean"
+          },
+          "retention_months": {
+            "description": "Settings.HistoryRetentionMonths",
+            "title": "Retention Months",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "recording",
+          "retention_months",
+          "consumption_hours",
+          "appliance_hours",
+          "realtime_hours",
+          "first_hour",
+          "last_hour",
+          "last_sync_at"
+        ],
+        "title": "HistoryStatus",
+        "type": "object"
+      },
       "HourOverride": {
         "properties": {
           "hour": {
@@ -613,6 +747,47 @@
         "title": "LogsResponse",
         "type": "object"
       },
+      "MonthPeaksOut": {
+        "properties": {
+          "mean_top_kw": {
+            "title": "Mean Top Kw",
+            "type": "number"
+          },
+          "month": {
+            "description": "Local month, YYYY-MM",
+            "title": "Month",
+            "type": "string"
+          },
+          "peaks": {
+            "description": "Highest hour of each of the top days, highest first",
+            "items": {
+              "$ref": "#/components/schemas/PeakOut"
+            },
+            "title": "Peaks",
+            "type": "array"
+          },
+          "realtime_max_kw": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Highest recorded realtime sample this month, if any",
+            "title": "Realtime Max Kw"
+          }
+        },
+        "required": [
+          "month",
+          "peaks",
+          "mean_top_kw",
+          "realtime_max_kw"
+        ],
+        "title": "MonthPeaksOut",
+        "type": "object"
+      },
       "MovedHour": {
         "description": "With Stagger on: an hour the appliance would run on its own but gave up\nto avoid overlapping other appliances (PDS-092).",
         "properties": {
@@ -672,6 +847,25 @@
           "state"
         ],
         "title": "OverrideRequest",
+        "type": "object"
+      },
+      "PeakOut": {
+        "properties": {
+          "kw": {
+            "title": "Kw",
+            "type": "number"
+          },
+          "start": {
+            "format": "date-time",
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "kw"
+        ],
+        "title": "PeakOut",
         "type": "object"
       },
       "PowerLimitSettings": {
@@ -1143,6 +1337,56 @@
           "hours"
         ],
         "title": "PricesResponse",
+        "type": "object"
+      },
+      "ProfileCellOut": {
+        "properties": {
+          "hour": {
+            "description": "Local clock hour 0-23",
+            "title": "Hour",
+            "type": "integer"
+          },
+          "max_kw": {
+            "title": "Max Kw",
+            "type": "number"
+          },
+          "mean_kw": {
+            "title": "Mean Kw",
+            "type": "number"
+          },
+          "median_kw": {
+            "title": "Median Kw",
+            "type": "number"
+          },
+          "p90_kw": {
+            "title": "P90 Kw",
+            "type": "number"
+          },
+          "p95_kw": {
+            "title": "P95 Kw",
+            "type": "number"
+          },
+          "samples": {
+            "title": "Samples",
+            "type": "integer"
+          },
+          "weekday": {
+            "description": "0 = Monday, local time",
+            "title": "Weekday",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "weekday",
+          "hour",
+          "samples",
+          "mean_kw",
+          "median_kw",
+          "p90_kw",
+          "p95_kw",
+          "max_kw"
+        ],
+        "title": "ProfileCellOut",
         "type": "object"
       },
       "RootInfo": {
@@ -1687,6 +1931,146 @@
           }
         },
         "summary": "Switch States"
+      }
+    },
+    "/api/ui/history/peaks": {
+      "get": {
+        "description": "Per local month, the top hour of each of the `top` highest days.",
+        "operationId": "peaks_api_ui_history_peaks_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "months",
+            "required": false,
+            "schema": {
+              "default": 13,
+              "maximum": 36,
+              "minimum": 1,
+              "title": "Months",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "top",
+            "required": false,
+            "schema": {
+              "default": 3,
+              "maximum": 10,
+              "minimum": 1,
+              "title": "Top",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryPeaks"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Peaks",
+        "tags": [
+          "ui"
+        ]
+      }
+    },
+    "/api/ui/history/profile": {
+      "get": {
+        "description": "Typical and peak kW per local weekday and hour over the last `days`.",
+        "operationId": "profile_api_ui_history_profile_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "series",
+            "required": false,
+            "schema": {
+              "default": "whole",
+              "enum": [
+                "whole",
+                "baseline"
+              ],
+              "title": "Series",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 90,
+              "maximum": 800,
+              "minimum": 1,
+              "title": "Days",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryProfile"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Profile",
+        "tags": [
+          "ui"
+        ]
+      }
+    },
+    "/api/ui/history/status": {
+      "get": {
+        "description": "Whether recording is on, retention, and what the store holds.\n\nRead-only: reads config/history.sqlite3, never calls Tibber.",
+        "operationId": "status_api_ui_history_status_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Status",
+        "tags": [
+          "ui"
+        ]
       }
     },
     "/api/ui/logs": {

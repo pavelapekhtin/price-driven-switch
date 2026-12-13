@@ -6,6 +6,7 @@ from datetime import datetime
 import pandas as pd
 from loguru import logger
 
+from price_driven_switch.backend.history_recorder import HourRecorder
 from price_driven_switch.backend.tibber_connection import TibberRealtimeConnection
 
 
@@ -47,6 +48,10 @@ class AppState:
     # Shown on the UI status screen (/api/ui/status).
     last_decision_at: datetime | None = None
     last_limiting_event: LimitingEvent | None = None
+    # Consumption history (PDS-039): decisions collected per hour, written to
+    # config/history.sqlite3 by the background task the lifespan starts.
+    history: HourRecorder = field(default_factory=HourRecorder)
+    history_task: asyncio.Task | None = None
 
     def start_realtime(self) -> None:
         """Open a realtime subscription with the stored token (needs a loop)."""

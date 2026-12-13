@@ -248,6 +248,9 @@ class Settings(BaseModel):
     Stagger: bool = False
     StaggerTolerance: float = Field(default=0.05, ge=0, le=1)
     BaselineKw: float = Field(default=0.0, ge=0)
+    # Consumption history in config/history.sqlite3 (PDS-039).
+    HistoryRecording: bool = True
+    HistoryRetentionMonths: int = Field(default=13, ge=1, le=120)
 
 
 class TomlStructure(BaseModel):

@@ -10,3 +10,5 @@
 web/node_modules
 web/dist
 logs
+# Consumption history (PDS-039): personal data in the config volume only
+**/history.sqlite3*
