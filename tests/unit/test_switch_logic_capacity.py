@@ -112,6 +112,10 @@ def test_set_price_only_based_states_passes_the_soft_cap_on() -> None:
         (10.0, 9.0, 9.0),
         (8.0, 9.0, 8.0),
         (0.0, 9.0, 9.0),  # limiting off: the soft cap alone
+        # A zero budget (margin >= step bound, free level 0) is "no capacity
+        # cap", never "no limit": MaxPower stays in force (PDS-101).
+        (10.0, 0.0, 10.0),
+        (0.0, 0.0, 0.0),
     ],
 )
 def test_effective_limit(max_power: float, cap: float | None, expected: float) -> None:
@@ -136,3 +140,16 @@ def test_limit_power_trims_to_the_soft_cap() -> None:
         states.copy(), effective_limit_kw(10.0, 9.0), 9500, empty_switch_states()
     )
     assert trimmed["on"].tolist() == [False, True]
+
+
+def test_zero_capacity_budget_keeps_maxpower_limiting() -> None:
+    # 10.5 kW now, over MaxPower 10; a 0 kW capacity budget must not turn
+    # limiting off (limit_power reads a 0 limit as "bypass").
+    states = frame([True, True])
+    trimmed = limit_power(
+        states.copy(), effective_limit_kw(10.0, 0.0), 10500, empty_switch_states()
+    )
+    assert trimmed["on"].tolist() == [False, True]
+    # The stagger target keeps MaxPower too.
+    on = settings(Stagger=True, BaselineKw=1.0)
+    assert stagger_config(on, soft_cap_kw=0.0).cap_kw == 9.0  # type: ignore[union-attr]
