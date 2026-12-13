@@ -91,4 +91,48 @@ def test_schedule_gets_the_stagger_soft_cap(
     ):
         assert client.get("/api/ui/schedule").status_code == 200
         assert spy.call_count >= 1
-        assert all(call.kwargs["soft_cap_kw"] == 3.0 for call in spy.call_args_list)
+        assert spy.call_args_list[0].kwargs["soft_cap_kw"] == 3.0
+
+
+def test_tomorrow_schedule_gets_tomorrow_cap(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Today's budget (with today's free level) must not leak into tomorrow.
+    monkeypatch.setattr(
+        capacity_services, "current_stagger_soft_cap", lambda settings: 3.0
+    )
+    monkeypatch.setattr(
+        capacity_services, "current_tomorrow_stagger_soft_cap", lambda settings: 2.0
+    )
+    with (
+        patch.object(PriceFile, "load_prices", AsyncMock(return_value={})),
+        patch.object(ui_services, "plan_appliances", wraps=plan_appliances) as spy,
+    ):
+        assert client.get("/api/ui/schedule?day=tomorrow").status_code == 200
+        caps = [call.kwargs["soft_cap_kw"] for call in spy.call_args_list]
+        assert caps and all(cap == 2.0 for cap in caps)
+        spy.reset_mock()
+        assert client.get("/api/ui/schedule").status_code == 200
+        caps = [call.kwargs["soft_cap_kw"] for call in spy.call_args_list]
+        # Today's plan, then tomorrow's plan (used for the current state).
+        assert caps == [3.0, 2.0]
+
+
+def test_preview_for_tomorrow_gets_tomorrow_cap(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        capacity_services, "current_stagger_soft_cap", lambda settings: 3.0
+    )
+    monkeypatch.setattr(
+        capacity_services, "current_tomorrow_stagger_soft_cap", lambda settings: 2.0
+    )
+    with (
+        patch.object(PriceFile, "load_prices", AsyncMock(return_value={})),
+        patch.object(ui_services, "plan_appliances", wraps=plan_appliances) as spy,
+    ):
+        for day, cap in (("tomorrow", 2.0), ("today", 3.0)):
+            spy.reset_mock()
+            response = client.post("/api/ui/schedule/preview", json={"day": day})
+            assert response.status_code == 200, response.text
+            assert spy.call_args.kwargs["soft_cap_kw"] == cap
