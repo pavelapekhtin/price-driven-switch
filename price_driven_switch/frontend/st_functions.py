@@ -15,6 +15,7 @@ from price_driven_switch.backend.configuration import (
     update_max_power,
 )
 from price_driven_switch.backend.grid_rent import get_active_tariff
+from price_driven_switch.backend.prices import Prices
 from price_driven_switch.backend.switch_logic import load_appliances_df
 from price_driven_switch.backend.tibber_connection import TibberConnection
 
@@ -100,48 +101,9 @@ def plot_prices(
 
     fig = go.Figure()
 
-    # Calculate hour offsets using the same logic as offset_now with interleaving
-    def _interleave_hours_chart(hours: list[int]) -> list[int]:
-        """Match the interleaving logic from Prices class."""
-        if len(hours) <= 1:
-            return hours
-
-        result = []
-        queue = [(0, len(hours) - 1)]
-
-        while queue:
-            start, end = queue.pop(0)
-            if start > end:
-                continue
-
-            mid = (start + end) // 2
-            result.append(hours[mid])
-
-            queue.append((start, mid - 1))
-            queue.append((mid + 1, end))
-
-        return result
-
-    # Group hours by price and interleave
-    from collections import defaultdict
-
-    price_groups: dict[float, list[int]] = defaultdict(list)
-    for hour, price in enumerate(prices_list):
-        price_groups[price].append(hour)
-
-    # Build sorted list with interleaved hours within each price tier
-    sorted_pairs = []
-    for price in sorted(price_groups.keys()):
-        hours = price_groups[price]
-        interleaved = _interleave_hours_chart(hours)
-        for hour in interleaved:
-            sorted_pairs.append((hour, price))
-
-    # Calculate offsets for each hour
-    hour_offsets = {}
-    for hour in range(len(prices_list)):
-        position = next(i for i, (h, _) in enumerate(sorted_pairs) if h == hour)
-        hour_offsets[hour] = position / 23
+    # Same offsets as the switch (Prices.hour_offsets: ties interleaved,
+    # compared in micro-NOK so float noise does not split a flat day)
+    hour_offsets = dict(enumerate(Prices.hour_offsets(prices_list)))
 
     # Add bars to the plot
     for i, (key, setpoint) in enumerate(sorted_setpoints):
@@ -165,10 +127,10 @@ def plot_prices(
 
         # Calculate threshold price for the horizontal line
         # Get the price at position corresponding to this setpoint
-        threshold_position = int(round(setpoint * 23))
-        if threshold_position >= len(sorted_pairs):
-            threshold_position = len(sorted_pairs) - 1
-        threshold_price = sorted_pairs[threshold_position][1] * 100  # Convert to øre
+        threshold_price = (
+            Prices({}, settings={}).get_price_of_the_offset(prices_list, setpoint)
+            * 100  # Convert to øre
+        )
 
         # Add horizontal line for the threshold price
         fig.add_shape(
