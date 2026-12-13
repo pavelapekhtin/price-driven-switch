@@ -29,6 +29,7 @@ function capacity(over: Partial<Capacity> = {}): Capacity {
     next_step_extra_per_month: 450,
     lower_step_saving_per_month: 225,
     soft_cap_kw: 9.5,
+    steps: [],
     ...over,
   };
 }
@@ -187,5 +188,21 @@ describe("Usage page, capacity card", () => {
     const { container } = render(Usage, { props: { client } });
     await screen.findByText(u.live);
     expect(await axeViolations(container)).toEqual([]);
+  });
+});
+
+describe("Usage page, history slot", () => {
+  afterEach(() => cleanup());
+
+  it("puts the heatmap card after the capacity card", async () => {
+    const { client } = fakeApi(() => capacity());
+    render(Usage, { props: { client } });
+    const regions = await screen.findAllByRole("region");
+    const names = regions.map((r) => r.querySelector("h2")?.textContent);
+    expect(names.slice(0, 2)).toEqual([u.title, strings.usage.heatmap.title]);
+    // The fake serves no history: the history card says so and offers Retry.
+    expect(
+      await screen.findByRole("button", { name: strings.usage.history.retry }),
+    ).toBeTruthy();
   });
 });
