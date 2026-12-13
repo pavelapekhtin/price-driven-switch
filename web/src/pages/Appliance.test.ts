@@ -301,6 +301,44 @@ describe("Appliance page", () => {
     await waitFor(() => expect(screen.queryByText(s.manual.item("20:00", s.manual.forceOff))).toBeNull());
   });
 
+  // PDS-088: a phone hour column is ~14px wide, so once an hour is picked the
+  // panel's previous / next buttons (44px) reach every other hour.
+  it("steps the picked hour with the previous and next hour buttons", async () => {
+    const { client, calls } = server();
+    render(Appliance, { props: props(client) });
+    await screen.findByText(s.setpoint.cutoff(118));
+    // No hour picked: no stepper.
+    expect(screen.queryByRole("button", { name: s.manual.next })).toBeNull();
+
+    await fireEvent.click(screen.getByRole("button", { name: /^22:00/ }));
+    expect(await screen.findByRole("heading", { name: s.manual.heading("22:00") })).toBeTruthy();
+    const next = screen.getByRole("button", { name: s.manual.next });
+    const previous = screen.getByRole("button", { name: s.manual.previous });
+
+    await fireEvent.click(next);
+    expect(await screen.findByRole("heading", { name: s.manual.heading("23:00") })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^23:00/ }).getAttribute("aria-pressed")).toBe("true");
+    expect((next as HTMLButtonElement).disabled).toBe(true);
+
+    await fireEvent.click(previous);
+    await fireEvent.click(previous);
+    expect(await screen.findByRole("heading", { name: s.manual.heading("21:00") })).toBeTruthy();
+    await fireEvent.click(screen.getByRole("radio", { name: s.manual.forceOn }));
+    await waitFor(() => {
+      const put = calls.find((c) => c.method === "PUT" && c.url.startsWith("api/ui/overrides/"));
+      expect(put?.url).toBe("api/ui/overrides/Boiler/today/21");
+    });
+  });
+
+  it("does not step before the first hour", async () => {
+    const { client } = server();
+    render(Appliance, { props: props(client) });
+    await screen.findByText(s.setpoint.cutoff(118));
+    await fireEvent.click(screen.getByRole("button", { name: /^00:00/ }));
+    const previous = await screen.findByRole("button", { name: s.manual.previous });
+    expect((previous as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it("does not offer a choice for the current or a past hour", async () => {
     const { client } = server();
     render(Appliance, { props: props(client) });

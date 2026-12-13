@@ -36,7 +36,7 @@ Rules:
 - **On-hours** are drawn in `--on`. Consecutive on-hours join into one bar, rounded only at the run ends. **Off-hours** are a thin 2px line in `--offl`.
 - **Forced on** (manual) is an on bar with a 2px `--ink` ring. **Forced off** is a dashed `--ink` outline box. Both read without colour.
 - Appliance names: on phone a small label over each row; on desktop a left column with the name and its limit, each linking to that appliance's page.
-- Each hour column is a real button on screens where hours are selectable, with a label such as "14:00, 114 øre per kWh, on. Tap to change."
+- Each hour column is a real button on screens where hours are selectable, with a label such as "14:00, 114 øre per kWh, on. Tap to change." The hour buttons are one tab stop (roving tabindex): Left / Right move between hours, Home / End jump to the first and last, Enter or Space selects.
 
 ## Screens
 
@@ -55,7 +55,7 @@ Desktop: the hero card sits beside a column holding the price source and the pow
   - *Price limit:* a slider for a share of the day's price range (matching the existing `Setpoint`, which is a 0-1 position in the range), shown with the øre cutoff it means for the shown day.
   - *Cheapest hours:* hours per day (1-24) and a **spread** slider from "cheapest hours" to "evenly spread", applied inside each window.
 - **Limit hours by day and night:** At least and At most steppers for the day window (08-20) and night window (20-08). 12 means no cap. Minimums are taken first, then the cheapest remaining hours fill the total without breaking maximums. Warn when minimums exceed the total or caps cannot reach it.
-- **Preview** "Today with these settings", with a Today / Tomorrow switch, a summary ("On 12 h · average 84 øre/kWh (whole day 108) · longest break 7 h"), and tap-an-hour: select an hour, then choose Auto, Force on or Force off. Manual hours are listed under the chart with a Clear action.
+- **Preview** "Today with these settings", with a Today / Tomorrow switch, a summary ("On 12 h · average 84 øre/kWh (whole day 108) · longest break 7 h"), and tap-an-hour: select an hour, then choose Auto, Force on or Force off. A phone hour column is narrower than the 44px target, so the chosen hour sits between 44px Previous hour / Next hour buttons that reach every other hour of the day. Manual hours are listed under the chart with a Clear action.
 - Power draw and priority steppers.
 - Changes save automatically, with visible confirmation.
 

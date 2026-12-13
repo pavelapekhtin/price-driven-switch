@@ -43,6 +43,53 @@ describe("HourChart", () => {
     expect(buttons[6].getAttribute("aria-pressed")).toBe("false");
   });
 
+  it("is one tab stop, on the selected hour", () => {
+    render(HourChart, { props: { ...base, onselect: () => {}, selected: 7, now: 3 } });
+    const stops = screen.getAllByRole("button").filter((b) => b.tabIndex === 0);
+    expect(stops).toHaveLength(1);
+    expect(stops[0]).toBe(screen.getAllByRole("button")[7]);
+  });
+
+  it("puts the tab stop on the current hour, else the first, when nothing is selected", () => {
+    render(HourChart, { props: { ...base, onselect: () => {}, now: 3 } });
+    expect(screen.getAllByRole("button")[3].tabIndex).toBe(0);
+    cleanup();
+    render(HourChart, { props: { ...base, onselect: () => {} } });
+    expect(screen.getAllByRole("button")[0].tabIndex).toBe(0);
+  });
+
+  it("moves focus and the tab stop with arrow keys, Home and End without selecting", async () => {
+    const onselect = vi.fn();
+    render(HourChart, { props: { ...base, onselect, selected: 5 } });
+    const buttons = screen.getAllByRole("button");
+    buttons[5].focus();
+    await fireEvent.keyDown(buttons[5], { key: "ArrowRight" });
+    expect(document.activeElement).toBe(buttons[6]);
+    expect(buttons[6].tabIndex).toBe(0);
+    expect(buttons[5].tabIndex).toBe(-1);
+    await fireEvent.keyDown(buttons[6], { key: "End" });
+    expect(document.activeElement).toBe(buttons[23]);
+    await fireEvent.keyDown(buttons[23], { key: "ArrowRight" });
+    expect(document.activeElement).toBe(buttons[23]);
+    await fireEvent.keyDown(buttons[23], { key: "Home" });
+    expect(document.activeElement).toBe(buttons[0]);
+    await fireEvent.keyDown(buttons[0], { key: "ArrowLeft" });
+    expect(document.activeElement).toBe(buttons[0]);
+    expect(onselect).not.toHaveBeenCalled();
+  });
+
+  it("reaches the last position on a 25-hour day", async () => {
+    const long = Array.from({ length: 25 }, (_, h) => 50 + h);
+    render(HourChart, {
+      props: { totals: long, night: long.map(() => false), onselect: () => {} },
+    });
+    const buttons = screen.getAllByRole("button");
+    expect(buttons).toHaveLength(25);
+    buttons[0].focus();
+    await fireEvent.keyDown(buttons[0], { key: "End" });
+    expect(document.activeElement).toBe(buttons[24]);
+  });
+
   it("renders no buttons when hours are not selectable", () => {
     render(HourChart, { props: base });
     expect(screen.queryAllByRole("button")).toHaveLength(0);

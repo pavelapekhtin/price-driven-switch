@@ -6,10 +6,15 @@
   Each column is a real button when `onselect` is given (otherwise a labelled
   image), with a spoken label such as "14:00, 114 øre per kWh, normal, on".
   Bars, runs and marks sit above the column backgrounds and ignore the pointer,
-  so a click anywhere in a column selects its hour.
+  so a click anywhere in a column (its full height) selects its hour. The
+  buttons are one tab stop with a roving tabindex: arrows, Home and End move
+  between hours (PDS-088). A phone column is narrower than 44px, so the page
+  that selects hours offers 44px previous / next hour buttons next to the
+  chosen hour (Appliance.svelte).
 -->
 <script lang="ts">
   import { applianceState, hourLabel, hourName, type ApplianceRow } from "../../domain/hourLabel";
+  import { rovingTarget } from "../../domain/roving";
   import { joinRuns } from "../../domain/runs";
   import { tiersFor } from "../../domain/tiers";
   import { strings } from "../../strings";
@@ -79,6 +84,23 @@
   const shade = (h: number) => (night[h] ? (h % 2 ? "n2" : "n1") : h % 2 ? "z2" : "z1");
   const label = (h: number) =>
     hourLabel({ hour: h, total: totals[h], tier: tiers[h], appliances, now: h === now, hint });
+
+  // One tab stop (PDS-088): the hour buttons share a roving tabindex. The stop
+  // sits on the hour last reached with the keys, else the selected hour, the
+  // current hour or the first; arrows, Home and End move focus without
+  // selecting, Enter and Space select.
+  let focused: number | null = $state(null);
+  const inRange = (h: number | null) => (h !== null && h >= 0 && h < totals.length ? h : null);
+  const stop = $derived(inRange(focused) ?? inRange(selected) ?? inRange(now) ?? 0);
+  let chart: HTMLDivElement;
+
+  function onkeydown(event: KeyboardEvent, h: number) {
+    const next = rovingTarget(event.key, h, totals.length);
+    if (next === null) return;
+    event.preventDefault();
+    focused = next;
+    chart.querySelectorAll<HTMLButtonElement>("button.col")[next]?.focus();
+  }
 </script>
 
 <div
@@ -86,6 +108,7 @@
   class:desktop
   role="group"
   aria-label={strings.ui.chartLabel}
+  bind:this={chart}
   style="grid-template-columns: {columns}; grid-template-rows: {template}"
 >
   {#if windows}
@@ -106,7 +129,10 @@
         style="grid-row: {rowNow} / {lastRow + 1}; {col(h)}"
         aria-label={label(h)}
         aria-pressed={h === selected}
+        tabindex={h === stop ? 0 : -1}
         onclick={() => onselect(h)}
+        onfocus={() => (focused = h)}
+        onkeydown={(event) => onkeydown(event, h)}
       ></button>
     {:else}
       <div
