@@ -5,9 +5,12 @@ from typing import Any, Protocol
 import pandas as pd
 from fastapi import HTTPException
 
+from price_driven_switch.api import capacity_services
 from price_driven_switch.api.state import AppState, LimitingEvent
+from price_driven_switch.backend.capacity import effective_limit_kw
 from price_driven_switch.backend.day_hours import settings_timezone
 from price_driven_switch.backend.logging_utils import (
+    log_if_changed,
     log_switch_decision_summary,
     structured_logger,
 )
@@ -33,7 +36,8 @@ async def price_only_switch_states(
     Today's total prices are loaded only when an appliance needs
     them (cheapest_hours, or day/night limits); otherwise the current offset.
     Today's manual hour overrides (config/overrides.json) replace the mode's
-    value; power limiting runs after this.
+    value; power limiting runs after this. With Stagger and the capacity
+    soft cap on (PDS-050) the joint schedule targets the soft cap.
     """
     price_dict = await PriceFile().load_prices()
     current_offset = Prices(price_dict).offset_now
@@ -45,14 +49,36 @@ async def price_only_switch_states(
         offset_now=current_offset,
         today_prices=today_prices,
         overrides=OverrideStore().day_all(datetime.now().date()),
+        soft_cap_kw=_stagger_soft_cap(settings),
     )
     # Store offset for logging context
     state.last_price_offset = current_offset
     return result
 
 
+def _stagger_soft_cap(settings: dict[str, Any]) -> float | None:
+    if not (settings.get("Settings") or {}).get("Stagger", False):
+        return None
+    return capacity_services.current_stagger_soft_cap(settings)
+
+
 def power_limit(settings: dict[str, Any]) -> float:
     return settings["Settings"]["MaxPower"]
+
+
+def capacity_limited(
+    settings: dict[str, Any], state: AppState, power_reading: int
+) -> float:
+    """MaxPower, or the capacity soft cap while it applies (PDS-050).
+
+    The soft cap is off by default; when off this is exactly MaxPower.
+    """
+    cap = capacity_services.current_soft_cap(settings, state.history, power_reading)
+    if cap is None:
+        return power_limit(settings)
+    limit = effective_limit_kw(power_limit(settings), cap)
+    log_if_changed(f"[CAPACITY] Protecting the capacity step: limit {limit} kW", 60)
+    return limit
 
 
 def limit_and_record(
@@ -74,7 +100,7 @@ def limit_and_record(
     a frame already returned to an earlier request is never rewritten.
     """
     power_reading = tibber.power_reading if tibber else 0
-    current_power_limit = power_limit(settings)
+    current_power_limit = capacity_limited(settings, state, power_reading)
     current_offset = state.last_price_offset
 
     # limit_power may switch rows of price_states off in place; note first
@@ -105,7 +131,14 @@ def limit_and_record(
         )
 
         state.previous_switch_states = limited_states
-        record_decision(state, price_on, limited_states, power_reading, settings)
+        record_decision(
+            state,
+            price_on,
+            limited_states,
+            power_reading,
+            settings,
+            budget_kw=current_power_limit,
+        )
         return limited_states
 
 
@@ -115,8 +148,13 @@ def record_decision(
     limited_states: pd.DataFrame,
     power_reading: int,
     settings: dict[str, Any],
+    budget_kw: float | None = None,
 ) -> None:
-    """Remember when the last decision ran and what power limiting held off."""
+    """Remember when the last decision ran and what power limiting held off.
+
+    `budget_kw` is the limit used (default MaxPower; lower while the capacity
+    soft cap applies).
+    """
     now = datetime.now()
     state.last_decision_at = now
     held_off = [
@@ -128,7 +166,7 @@ def record_decision(
         state.last_limiting_event = LimitingEvent(
             at=now,
             power_w=int(power_reading),
-            budget_kw=float(power_limit(settings)),
+            budget_kw=float(power_limit(settings) if budget_kw is None else budget_kw),
             held_off=held_off,
         )
     # Consumption history: what the app decided this hour (PDS-039).

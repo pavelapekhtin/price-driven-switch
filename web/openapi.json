@@ -304,6 +304,236 @@
         "title": "ApplianceSettings",
         "type": "object"
       },
+      "CapacityPeakOut": {
+        "properties": {
+          "day": {
+            "description": "Local date of the peak",
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "kw": {
+            "description": "The hour's average kW",
+            "title": "Kw",
+            "type": "number"
+          },
+          "live": {
+            "description": "The running hour, its mean so far",
+            "title": "Live",
+            "type": "boolean"
+          },
+          "start": {
+            "description": "Start of the peak hour",
+            "format": "date-time",
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "day",
+          "start",
+          "kw",
+          "live"
+        ],
+        "title": "CapacityPeakOut",
+        "type": "object"
+      },
+      "CapacityResponse": {
+        "properties": {
+          "average_kw": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Mean of the peaks so far",
+            "title": "Average Kw"
+          },
+          "complete": {
+            "description": "As many peaks as the rule counts",
+            "title": "Complete",
+            "type": "boolean"
+          },
+          "headroom_down_kw": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "kW the average must fall to reach the step below",
+            "title": "Headroom Down Kw"
+          },
+          "headroom_up_kw": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "kW the average can still rise within the step",
+            "title": "Headroom Up Kw"
+          },
+          "lower_step_saving_per_month": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "kr per month saved in the step below",
+            "title": "Lower Step Saving Per Month"
+          },
+          "margin_kw": {
+            "description": "Settings.Capacity.MarginKw",
+            "title": "Margin Kw",
+            "type": "number"
+          },
+          "month": {
+            "description": "Local month, YYYY-MM",
+            "title": "Month",
+            "type": "string"
+          },
+          "next_step_extra_per_month": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Extra kr per month in the step above",
+            "title": "Next Step Extra Per Month"
+          },
+          "one_per_day": {
+            "description": "At most one peak per day",
+            "title": "One Per Day",
+            "type": "boolean"
+          },
+          "peak_count": {
+            "description": "How many peaks the step averages",
+            "title": "Peak Count",
+            "type": "integer"
+          },
+          "peaks": {
+            "description": "Month-to-date, highest first",
+            "items": {
+              "$ref": "#/components/schemas/CapacityPeakOut"
+            },
+            "title": "Peaks",
+            "type": "array"
+          },
+          "protect": {
+            "description": "Settings.Capacity.ProtectCapacityStep",
+            "title": "Protect",
+            "type": "boolean"
+          },
+          "soft_cap_kw": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The step's upper bound minus the margin",
+            "title": "Soft Cap Kw"
+          },
+          "step": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CapacityStepOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Step of the average"
+          },
+          "tariff_valid_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ValidFrom of the tariff period in force (none: no tariff)",
+            "title": "Tariff Valid From"
+          }
+        },
+        "required": [
+          "month",
+          "protect",
+          "margin_kw",
+          "tariff_valid_from",
+          "peak_count",
+          "one_per_day",
+          "peaks",
+          "average_kw",
+          "complete",
+          "step",
+          "headroom_up_kw",
+          "headroom_down_kw",
+          "next_step_extra_per_month",
+          "lower_step_saving_per_month",
+          "soft_cap_kw"
+        ],
+        "title": "CapacityResponse",
+        "type": "object"
+      },
+      "CapacityStepOut": {
+        "properties": {
+          "index": {
+            "description": "1-based step number in the tariff",
+            "title": "Index",
+            "type": "integer"
+          },
+          "lower_kw": {
+            "description": "Averages above this fall in the step",
+            "title": "Lower Kw",
+            "type": "number"
+          },
+          "price_per_month": {
+            "description": "kr per month including VAT",
+            "title": "Price Per Month",
+            "type": "number"
+          },
+          "upper_kw": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Averages up to and including this (none: open top step)",
+            "title": "Upper Kw"
+          }
+        },
+        "required": [
+          "index",
+          "lower_kw",
+          "upper_kw",
+          "price_per_month"
+        ],
+        "title": "CapacityStepOut",
+        "type": "object"
+      },
       "CurrentState": {
         "properties": {
           "next_change": {
@@ -1931,6 +2161,28 @@
           }
         },
         "summary": "Switch States"
+      }
+    },
+    "/api/ui/capacity": {
+      "get": {
+        "description": "Month-to-date capacity peaks, step, headroom and step prices (PDS-050).\n\nRead-only: reads config/history.sqlite3 and the running hour's realtime\nsamples in memory; never calls Tibber, never writes.",
+        "operationId": "capacity_api_ui_capacity_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CapacityResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Capacity",
+        "tags": [
+          "ui"
+        ]
       }
     },
     "/api/ui/history/peaks": {

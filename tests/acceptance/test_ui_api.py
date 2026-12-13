@@ -825,6 +825,7 @@ def test_openapi_lists_ui_paths(client: TestClient) -> None:
         "/api/ui/history/status": ["get"],
         "/api/ui/history/profile": ["get"],
         "/api/ui/history/peaks": ["get"],
+        "/api/ui/capacity": ["get"],
     }
 
 

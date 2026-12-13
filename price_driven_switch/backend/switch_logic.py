@@ -6,6 +6,7 @@ from typing import Any
 
 import pandas as pd
 
+from price_driven_switch.backend.capacity import effective_limit_kw
 from price_driven_switch.backend.day_hours import (
     current_hour_index,
     settings_timezone,
@@ -129,17 +130,20 @@ class StaggerConfig:
     tolerance: float
 
 
-def stagger_config(settings: dict[str, Any]) -> StaggerConfig | None:
+def stagger_config(
+    settings: dict[str, Any], soft_cap_kw: float | None = None
+) -> StaggerConfig | None:
     """None unless the global Stagger setting is on (the default is off).
 
     The target cap is MaxPower minus BaselineKw (untracked load); with power
     limiting off (MaxPower 0) there is no cap and any overlap is avoided
-    within the tolerance.
+    within the tolerance. A capacity soft cap (PDS-050) replaces MaxPower
+    when it is lower (or when limiting is off).
     """
     section = settings.get("Settings", {}) or {}
     if not section.get("Stagger", False):
         return None
-    max_power = float(section.get("MaxPower", 0.0))
+    max_power = effective_limit_kw(float(section.get("MaxPower", 0.0)), soft_cap_kw)
     baseline = float(section.get("BaselineKw", 0.0))
     return StaggerConfig(
         cap_kw=max_power - baseline if max_power > 0 else None,
@@ -152,6 +156,7 @@ def plan_appliances(
     totals: list[float],
     night: list[bool],
     forced: dict[str, DayOverrides] | None = None,
+    soft_cap_kw: float | None = None,
 ) -> dict[str, DayPlan]:
     """The day's plan for every settings.toml appliance, before overrides.
 
@@ -164,7 +169,7 @@ def plan_appliances(
     """
     appliances = settings.get("Appliances", {})
     plans = {name: plan_day(a, totals, night) for name, a in appliances.items()}
-    config = stagger_config(settings)
+    config = stagger_config(settings, soft_cap_kw)
     cheapest = [name for name, a in appliances.items() if is_cheapest_hours(a)]
     if config is None or not totals or not cheapest:
         return plans
@@ -233,6 +238,7 @@ def set_price_only_based_states(
     hour_now: int | None = None,
     today: date | None = None,
     overrides: dict[str, DayOverrides] | None = None,
+    soft_cap_kw: float | None = None,
 ) -> pd.DataFrame:
     """On/off per appliance before power limiting.
 
@@ -247,6 +253,7 @@ def set_price_only_based_states(
     Manual `overrides` for today (appliance -> price-list position -> on/off,
     PDS-052) then replace the automatic value of the current hour; power
     limiting runs after this and may still hold a forced-on appliance off.
+    `soft_cap_kw` (capacity soft cap, PDS-050) only tightens the stagger target.
     """
     output = get_price_based_states(load_appliances_df(settings), offset_now)
     appliances = settings["Appliances"]
@@ -256,7 +263,9 @@ def set_price_only_based_states(
         return output
     tz = settings_timezone(settings)
     hour = current_hour_index(tz) if hour_now is None else hour_now
-    _apply_day_schedules(output, settings, scheduled, today_prices, hour, today, forced)
+    _apply_day_schedules(
+        output, settings, scheduled, today_prices, hour, today, forced, soft_cap_kw
+    )
     for name, day_forced in forced.items():
         if hour in day_forced:
             on = day_forced[hour] == "on"
@@ -274,6 +283,7 @@ def _apply_day_schedules(
     hour: int,
     today: date | None,
     forced: dict[str, DayOverrides] | None = None,
+    soft_cap_kw: float | None = None,
 ) -> None:
     """Set the current hour's state of appliances that need the day's prices."""
     if not scheduled:
@@ -285,7 +295,7 @@ def _apply_day_schedules(
     grid_config = settings.get("Settings", {}).get("GridRent", {}) or {}
     night = night_window_hours(the_date, grid_config, hours=len(prices), tz=tz)
     states = output["on"].tolist()
-    plans = plan_appliances(settings, prices, night, forced)
+    plans = plan_appliances(settings, prices, night, forced, soft_cap_kw=soft_cap_kw)
     staggered = stagger_config(settings) is not None
     for name in scheduled:
         appliance = appliances[name]

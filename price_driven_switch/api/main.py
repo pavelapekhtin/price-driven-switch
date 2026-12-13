@@ -11,6 +11,7 @@ from price_driven_switch.api.routers import (
     appliances,
     meta,
     switches,
+    ui_capacity,
     ui_history,
     ui_logs,
     ui_overrides,
@@ -59,6 +60,7 @@ def create_app() -> FastAPI:
         ui_logs,
         ui_overrides,
         ui_history,
+        ui_capacity,
     ):
         app.include_router(ui_router.router, prefix=UI_PREFIX, tags=["ui"])
     # Last: the built web UI and its SPA fallback must not shadow any route.
