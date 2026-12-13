@@ -52,5 +52,10 @@ USER appuser
 # Make port 8080 available to the world outside this container
 EXPOSE 8080 8501
 
+# Healthy only when both FastAPI (:8080) and Streamlit (:8501) answer. python is
+# used because the slim image has no curl; /openapi.json needs no Tibber access.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+    CMD python -c "import urllib.request as u; u.urlopen('http://127.0.0.1:8080/openapi.json', timeout=4); u.urlopen('http://127.0.0.1:8501/_stcore/health', timeout=4)"
+
 # Run the application
 CMD ["/usr/bin/supervisord", "-c", "/etc/supervisor/conf.d/supervisord.conf"]
