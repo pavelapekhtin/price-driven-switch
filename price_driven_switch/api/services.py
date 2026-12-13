@@ -69,9 +69,10 @@ def power_limit(settings: dict[str, Any]) -> float:
 def capacity_limited(
     settings: dict[str, Any], state: AppState, power_reading: int
 ) -> float:
-    """MaxPower, or the capacity soft cap while it applies (PDS-050).
+    """MaxPower, or min(MaxPower, capacity budget) with protection on (PDS-050).
 
-    The soft cap is off by default; when off this is exactly MaxPower.
+    The budget is max(step bound - margin, free level); see
+    `capacity_services`. Off by default; when off this is exactly MaxPower.
     """
     cap = capacity_services.current_soft_cap(settings, state.history, power_reading)
     if cap is None:

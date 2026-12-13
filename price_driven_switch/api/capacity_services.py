@@ -7,14 +7,19 @@ Feeds the pure functions in `backend/capacity.py`:
   realtime samples recorded for that hour;
 - the running hour: the mean of its realtime samples so far (`HourRecorder`).
 
-`capacity_guard` is the "protect the step" soft cap for `limit_power`; it is
+`capacity_guard` is the "protect the step" budget for `limit_power`; it is
 None, and reads nothing, unless `Settings.Capacity.ProtectCapacityStep` is on.
 The step it protects comes from finished hours only: the month's peak
 average, or, while the month has fewer peaks than the rule counts, the higher
 of that and the previous month's average (so the first hours of a month do
-not pick a needlessly low step). With no data at all there is no cap. The cap
-applies only while the running hour, projected to its end, would raise the
-month's peak average (`free_level`).
+not pick a needlessly low step). With no data at all there is no cap.
+
+The budget is max(soft cap, free level): the soft cap (step bound minus
+margin), but never below the level today can reach without raising the
+month's peak average (`free_level`), so an hour below the month's
+third-highest day peak is never restricted. The budget holds for the whole
+hour whatever the power now (it does not switch back to MaxPower once power
+was trimmed), so appliances do not flap between trim and reserve.
 
 Never calls Tibber, never writes.
 """
@@ -84,10 +89,11 @@ def month_hours(store: HistoryStore, tz: ZoneInfo, moment: datetime) -> list[Hou
 
 @dataclass(frozen=True)
 class CapacityGuard:
-    soft_cap_kw: float
+    soft_cap_kw: float  # step upper bound minus margin
     free_level_kw: float
+    budget_kw: float  # max(soft_cap_kw, free_level_kw), what limit_power gets
     projected_kw: float
-    applies: bool
+    applies: bool  # the projected hour exceeds the budget (informational)
 
 
 @dataclass(frozen=True)
@@ -96,6 +102,11 @@ class _Reference:
     config: CapacityConfig
     hours: list[HourValue]
     cap_kw: float
+    free_level_kw: float
+
+    @property
+    def budget_kw(self) -> float:
+        return max(self.cap_kw, self.free_level_kw)
 
 
 def _reference(
@@ -124,15 +135,18 @@ def _reference(
     cap = soft_cap_kw(step_for(period.Steps, max(known)), config.MarginKw)
     if cap is None:
         return None
-    return _Reference(period, config, hours, cap)
+    level = free_level(
+        hours, tz, moment.astimezone(tz).date(), period.Peaks, period.OnePerDay
+    )
+    return _Reference(period, config, hours, cap, level)
 
 
 def stagger_soft_cap(
     settings: dict[str, Any], store: HistoryStore, moment: datetime
 ) -> float | None:
-    """The soft cap for the stagger target (a day plan: no hour condition)."""
+    """The budget for the stagger target (a day plan: no hour condition)."""
     reference = _reference(settings, store, moment)
-    return reference.cap_kw if reference else None
+    return reference.budget_kw if reference else None
 
 
 def capacity_guard(
@@ -147,30 +161,24 @@ def capacity_guard(
         return None
     tz = settings_timezone(settings)
     start = hour_start(moment, tz)
-    level = free_level(
-        reference.hours,
-        tz,
-        moment.astimezone(tz).date(),
-        reference.period.Peaks,
-        reference.period.OnePerDay,
-    )
     projected = projected_hour_kw(
         recorder.mean_kw(start), (moment - start) / ONE_HOUR, power_now_w / 1000
     )
     return CapacityGuard(
         soft_cap_kw=reference.cap_kw,
-        free_level_kw=level,
+        free_level_kw=reference.free_level_kw,
+        budget_kw=reference.budget_kw,
         projected_kw=projected,
-        applies=projected > level,
+        applies=projected > reference.budget_kw,
     )
 
 
 def current_soft_cap(
     settings: dict[str, Any], recorder: HourRecorder, power_now_w: float
 ) -> float | None:
-    """The soft cap `limit_power` uses now; None when it does not apply."""
+    """The capacity budget `limit_power` uses now; None when protection is off."""
     guard = capacity_guard(settings, history_store(), recorder, power_now_w, now())
-    return guard.soft_cap_kw if guard and guard.applies else None
+    return guard.budget_kw if guard else None
 
 
 def current_stagger_soft_cap(settings: dict[str, Any]) -> float | None:

@@ -157,6 +157,60 @@ def test_no_data_at_all_means_no_cap(store: HistoryStore) -> None:
     )
 
 
+def seed_high_free_level(store: HistoryStore) -> None:
+    # Day peaks 9.8, 9.6, 9.5: average 9.63, step 3, soft cap 9.0, but the
+    # third-highest day (9.5) is the level today can reach at no cost.
+    store.upsert_consumption(
+        [
+            ConsumptionHour(local(2026, 12, 1, 18), 9.8, None),
+            ConsumptionHour(local(2026, 12, 2, 18), 9.6, None),
+            ConsumptionHour(local(2026, 12, 3, 18), 9.5, None),
+        ]
+    )
+
+
+def test_budget_never_drops_below_the_free_level(store: HistoryStore) -> None:
+    seed_high_free_level(store)
+    for watts in (9600, 8900):
+        guard = capacity_services.capacity_guard(
+            settings(), store, HourRecorder(), watts, NOW
+        )
+        assert guard is not None
+        assert (guard.soft_cap_kw, guard.free_level_kw) == (9.0, 9.5)
+        assert guard.budget_kw == 9.5
+    assert capacity_services.stagger_soft_cap(settings(), store, NOW) == 9.5
+
+
+def test_budget_is_the_soft_cap_when_the_free_level_is_below(
+    store: HistoryStore,
+) -> None:
+    seed_december(store)
+    guard = capacity_services.capacity_guard(
+        settings(), store, HourRecorder(), 5000, NOW
+    )
+    assert guard is not None and guard.budget_kw == 9.0
+
+
+def test_no_flapping_between_trim_and_reserve(
+    store: HistoryStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seed_high_free_level(store)
+    monkeypatch.setattr(capacity_services, "history_store", lambda: store)
+    monkeypatch.setattr(capacity_services, "now", lambda: NOW)
+    state = AppState()
+    # 9.6 kW: above the 9.5 kW budget, one appliance is held off.
+    first = services.limit_and_record(
+        frame(), settings(), state, SimpleNamespace(power_reading=9600), log_start=False
+    )
+    assert first["on"].tolist() == [False, True]
+    # 8.9 kW after the trim: 0.6 kW reserve, too little for the 2 kW appliance,
+    # so it stays off instead of returning under MaxPower 12.
+    second = services.limit_and_record(
+        frame(), settings(), state, SimpleNamespace(power_reading=8900), log_start=False
+    )
+    assert second["on"].tolist() == [False, True]
+
+
 def test_stagger_soft_cap_ignores_the_hour_condition(store: HistoryStore) -> None:
     seed_december(store)
     assert capacity_services.stagger_soft_cap(settings(), store, NOW) == 9.0
