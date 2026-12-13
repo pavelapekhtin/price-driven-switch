@@ -292,6 +292,30 @@ def test_summary_for_the_ui(store: HistoryStore) -> None:
     assert summary.soft_cap_kw == 9.0
 
 
+def test_summary_lists_every_step_of_the_tariff_in_force(
+    store: HistoryStore,
+) -> None:
+    # The Usage heatmap bins hours by the tariff's step bounds (PDS-097).
+    summary = capacity_services.capacity_summary(settings(), store, HourRecorder(), NOW)
+    assert [(s.index, s.lower_kw, s.upper_kw) for s in summary.steps[:5]] == [
+        (1, 0.0, 2),
+        (2, 2, 5),
+        (3, 5, 10),
+        (4, 10, 15),
+        (5, 15, 20),
+    ]
+    assert summary.steps[-1].upper_kw is None
+    assert summary.steps[2].price_per_month == 415
+
+
+def test_summary_without_a_tariff_has_no_steps(store: HistoryStore) -> None:
+    summary = capacity_services.capacity_summary(
+        settings(Capacity={"Periods": []}), store, HourRecorder(), NOW
+    )
+    assert summary.tariff_valid_from is None
+    assert summary.steps == []
+
+
 def test_summary_uses_the_2027_table_from_new_year(store: HistoryStore) -> None:
     store.upsert_consumption([ConsumptionHour(local(2027, 1, 2, 18), 9.0, None)])
     summary = capacity_services.capacity_summary(

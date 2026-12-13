@@ -837,6 +837,11 @@ export interface components {
             /** @description Step of the average */
             step: components["schemas"]["CapacityStepOut"] | null;
             /**
+             * Steps
+             * @description Every step of the tariff in force, lowest first (none: no tariff); the Usage heatmap bins hours by these bounds
+             */
+            steps: components["schemas"]["CapacityStepOut"][];
+            /**
              * Tariff Valid From
              * @description ValidFrom of the tariff period in force (none: no tariff)
              */

@@ -461,6 +461,14 @@
             ],
             "description": "Step of the average"
           },
+          "steps": {
+            "description": "Every step of the tariff in force, lowest first (none: no tariff); the Usage heatmap bins hours by these bounds",
+            "items": {
+              "$ref": "#/components/schemas/CapacityStepOut"
+            },
+            "title": "Steps",
+            "type": "array"
+          },
           "tariff_valid_from": {
             "anyOf": [
               {
@@ -490,7 +498,8 @@
           "headroom_down_kw",
           "next_step_extra_per_month",
           "lower_step_saving_per_month",
-          "soft_cap_kw"
+          "soft_cap_kw",
+          "steps"
         ],
         "title": "CapacityResponse",
         "type": "object"
