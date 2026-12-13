@@ -356,6 +356,46 @@ class StaggerSettings(BaseModel):
     )
 
 
+class CapacityUpdate(BaseModel):
+    """Capacity-step protection (PDS-050, PDS-103); the tariff is not edited here."""
+
+    protect: bool = Field(description="Settings.Capacity.ProtectCapacityStep")
+    margin_kw: float = Field(
+        ge=0,
+        le=5,
+        description="Settings.Capacity.MarginKw; must also stay below margin_limit_kw",
+    )
+
+
+class CapacitySettings(BaseModel):
+    protect: bool = Field(description="Settings.Capacity.ProtectCapacityStep")
+    margin_kw: float = Field(description="Settings.Capacity.MarginKw")
+    margin_limit_kw: float | None = Field(
+        description="Margins must stay below this: the lowest step bound of any "
+        "tariff period (none: no tariff)"
+    )
+    tariff_valid_from: dt.date | None = Field(
+        description="ValidFrom of the tariff period in force today (none: no tariff)"
+    )
+    next_tariff_from: dt.date | None = Field(
+        description="ValidFrom of the next tariff period, if one is configured"
+    )
+
+
+class HistoryUpdate(BaseModel):
+    """Consumption history recording (PDS-039, PDS-103)."""
+
+    recording: bool = Field(description="Settings.HistoryRecording")
+    retention_months: int = Field(
+        ge=1, le=36, description="Settings.HistoryRetentionMonths"
+    )
+
+
+class HistorySettings(BaseModel):
+    recording: bool = Field(description="Settings.HistoryRecording")
+    retention_months: int = Field(description="Settings.HistoryRetentionMonths")
+
+
 class SettingsResponse(BaseModel):
     appliances: list[ApplianceSettings]
     power_limit: PowerLimitSettings
@@ -363,6 +403,8 @@ class SettingsResponse(BaseModel):
     grid_rent: GridRentSettings
     tibber: TibberTokenStatus
     stagger: StaggerSettings
+    capacity: CapacitySettings
+    history: HistorySettings
 
 
 class TokenCheckRequest(BaseModel):
