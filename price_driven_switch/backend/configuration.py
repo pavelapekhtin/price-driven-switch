@@ -242,6 +242,12 @@ class Settings(BaseModel):
     )
     UseNorgespris: bool = False
     NorgesprisRate: float = Field(default=50.0, ge=0)
+    # Joint scheduling of cheapest_hours appliances (PDS-092), default off.
+    # StaggerTolerance is a share of the day's price range; the target cap is
+    # MaxPower minus BaselineKw (untracked load).
+    Stagger: bool = False
+    StaggerTolerance: float = Field(default=0.05, ge=0, le=1)
+    BaselineKw: float = Field(default=0.0, ge=0)
 
 
 class TomlStructure(BaseModel):

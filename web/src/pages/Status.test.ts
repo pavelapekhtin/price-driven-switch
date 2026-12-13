@@ -37,6 +37,7 @@ function appliance(
 ): Schemas["ApplianceSchedule"] {
   return {
     name,
+    moved: [],
     mode: "price_limit",
     setpoint: 0.5,
     hours_per_day: null,

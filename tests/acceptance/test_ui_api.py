@@ -814,6 +814,7 @@ def test_openapi_lists_ui_paths(client: TestClient) -> None:
         "/api/ui/settings/power-limit": ["put"],
         "/api/ui/settings/price": ["put"],
         "/api/ui/settings/grid-rent": ["put"],
+        "/api/ui/settings/stagger": ["put"],
         "/api/ui/settings/tibber-token": ["put"],
         "/api/ui/settings/tibber-token/check": ["post"],
         "/api/ui/status": ["get"],
@@ -1014,6 +1015,7 @@ def test_preview_cheapest_hours_does_not_save(
         "warnings": [],
         "cutoff": None,
         "forced": [None] * 24,
+        "moved": [],
     }
     assert saved_settings(settings_dir) == before
 
@@ -1384,3 +1386,94 @@ def test_preview_with_draft_overrides(client: TestClient) -> None:
     assert body["forced"].count(None) == 22
     # The summary counts the hours as shown.
     assert body["summary"]["hours_on"] == 3
+
+
+# Staggered appliances (PDS-092) ----------------------------------------------
+# Totals: night 0-7 at 80-87 øre, 20-23 at 100-103, day 8-19 at 118-129; range
+# 49 øre. Boiler (1.5 kW, priority 2) and Floor (0.8 kW, priority 1) both want
+# the 3 cheapest hours; under a 2 kW cap they cannot share them, and with a 50 %
+# tolerance hours 3-5 count as near-equal, so Floor moves there.
+
+STAGGER = {"enabled": True, "tolerance": 0.5, "baseline_kw": 0.0}
+
+
+def stagger_both(client: TestClient) -> None:
+    boiler = TANK | {"name": "Boiler", "power_kw": 1.5, "priority": 2}
+    assert client.put("/api/ui/settings/appliances/Boiler", json=boiler).is_success
+    set_tank(client)
+    limit = {"enabled": True, "budget_kw": 2.0}
+    assert client.put("/api/ui/settings/power-limit", json=limit).is_success
+    response = client.put("/api/ui/settings/stagger", json=STAGGER)
+    assert response.status_code == 200, response.text
+    assert response.json() == STAGGER
+
+
+def test_stagger_settings_default_off_and_write(
+    client: TestClient, settings_dir: Path
+) -> None:
+    assert get_json(client, "/api/ui/settings")["stagger"] == {
+        "enabled": False,
+        "tolerance": 0.05,
+        "baseline_kw": 0.0,
+    }
+    body = {"enabled": True, "tolerance": 0.2, "baseline_kw": 0.7}
+    assert client.put("/api/ui/settings/stagger", json=body).json() == body
+    section = saved_settings(settings_dir)["Settings"]
+    assert (section["Stagger"], section["StaggerTolerance"]) == (True, 0.2)
+    assert section["BaselineKw"] == 0.7
+    assert get_json(client, "/api/ui/settings")["stagger"] == body
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"enabled": True, "tolerance": 1.5, "baseline_kw": 0.0},
+        {"enabled": True, "tolerance": 0.1, "baseline_kw": -1.0},
+    ],
+)
+def test_stagger_settings_are_validated(
+    client: TestClient, settings_dir: Path, body: dict
+) -> None:
+    before = saved_settings(settings_dir)
+    assert client.put("/api/ui/settings/stagger", json=body).status_code == 422
+    assert saved_settings(settings_dir) == before
+
+
+def test_schedule_staggers_and_reports_moved_hours(client: TestClient) -> None:
+    stagger_both(client)
+    boiler, floor = get_json(client, "/api/ui/schedule")["appliances"]
+    assert [h for h, on in enumerate(boiler["hours"]) if on] == [0, 1, 2]
+    assert [h for h, on in enumerate(floor["hours"]) if on] == [3, 4, 5]
+    assert boiler["moved"] == []
+    assert floor["moved"] == [{"hour": h, "avoided": ["Boiler"]} for h in (0, 1, 2)]
+    assert floor["warnings"] == []
+
+
+def test_preview_and_schedule_come_from_the_same_planner(client: TestClient) -> None:
+    stagger_both(client)
+    floor = get_json(client, "/api/ui/schedule")["appliances"][1]
+    draft = TANK | {"day": "today"}
+    preview = client.post("/api/ui/schedule/preview", json=draft).json()
+    assert preview["hours"] == floor["hours"]
+    assert preview["moved"] == floor["moved"]
+    # A draft priority above Boiler's takes the cheap hours back.
+    preview = client.post(
+        "/api/ui/schedule/preview", json=draft | {"priority": 3}
+    ).json()
+    assert [h for h, on in enumerate(preview["hours"]) if on] == [0, 1, 2]
+    assert preview["moved"] == []
+
+
+def test_switches_follow_the_staggered_schedule_with_the_same_shape(
+    client: TestClient, fake_tibber: FakeTibber
+) -> None:
+    stagger_both(client)
+    fake_tibber.set(0)  # no power limiting
+    with freeze_time("2026-12-07 01:30"):
+        early = client.get("/api/")
+    with freeze_time("2026-12-07 04:30"):
+        later = client.get("/api/")
+        single = client.get("/appliance/Floor")
+    assert early.json() == {"Boiler": 1, "Floor": 0}
+    assert later.json() == {"Boiler": 0, "Floor": 1}
+    assert single.json() == 1

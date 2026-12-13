@@ -3,6 +3,7 @@ import {
   NO_CAP,
   capFromStepper,
   capToStepper,
+  movedLines,
   previewRequest,
   setWindowLimit,
   stateLine,
@@ -27,8 +28,11 @@ const boiler: Appliance = {
 };
 
 describe("previewRequest", () => {
-  it("sends the mode fields and the day, never name, power or priority", () => {
+  it("sends the mode fields, the day, and name, power and priority for the joint schedule", () => {
     expect(previewRequest(boiler, "tomorrow")).toEqual({
+      name: "Boiler",
+      power_kw: 2,
+      priority: 1,
       mode: "price_limit",
       setpoint: 0.5,
       hours_per_day: null,
@@ -141,5 +145,26 @@ describe("windowLabels", () => {
       grid_rent: h < 8 || h >= 20 ? 30.2 : 45.6,
     }));
     expect(windowLabels(hours)).toEqual({ day: "Day · 46 øre", night: "Night · 30 øre" });
+  });
+});
+
+describe("movedLines", () => {
+  it("is empty when nothing moved", () => {
+    expect(movedLines([])).toEqual([]);
+  });
+
+  it("groups hours by the appliances they avoided", () => {
+    expect(
+      movedLines([
+        { hour: 0, avoided: ["Boiler 1"] },
+        { hour: 1, avoided: ["Boiler 1"] },
+        { hour: 5, avoided: ["Boiler 1", "Floor"] },
+        { hour: 7, avoided: [] },
+      ]),
+    ).toEqual([
+      "00:00, 01:00 moved to avoid overlap with Boiler 1",
+      "05:00 moved to avoid overlap with Boiler 1, Floor",
+      "07:00 moved to avoid overlap",
+    ]);
   });
 });

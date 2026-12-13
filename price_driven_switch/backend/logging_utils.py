@@ -171,6 +171,28 @@ class SwitchLogger:
             f"{'ON' if on_now else 'OFF'} now{warned}"
         )
 
+    def log_stagger_schedule(
+        self,
+        appliance_name: str,
+        chosen_hours: list[int],
+        on_now: bool,
+        moved: str = "",
+        warnings: tuple[str, ...] = (),
+    ) -> None:
+        """Log a jointly scheduled appliance's hours and moved hours (PDS-092)
+        when they or its state change."""
+        key = ("staggered", tuple(chosen_hours), on_now, moved, warnings)
+        if self._last_schedules.get(appliance_name) == key:
+            return
+        self._last_schedules[appliance_name] = key
+        hours = ", ".join(f"{hour:02d}" for hour in chosen_hours) or "none"
+        moved_part = f"; {moved}" if moved else ""
+        warned = f" (warnings: {', '.join(warnings)})" if warnings else ""
+        logger.info(
+            f"[SCHEDULE] {appliance_name} (cheapest_hours, staggered): hours "
+            f"{hours}{moved_part} - {'ON' if on_now else 'OFF'} now{warned}"
+        )
+
     def log_manual_override(self, appliance_name: str, hour: int, on: bool) -> None:
         """Log a manual hour override (PDS-052) once per appliance and hour."""
         key = (hour, on)

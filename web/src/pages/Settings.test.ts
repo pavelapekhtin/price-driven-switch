@@ -44,6 +44,7 @@ function settingsFixture(): SettingsResponse {
       ],
     },
     tibber: { token_configured: true },
+    stagger: { enabled: false, tolerance: 0.05, baseline_kw: 0 },
   };
 }
 
@@ -66,6 +67,7 @@ function setup(
     "POST api/ui/settings/tibber-token/check": () => json({ valid: true }),
     "PUT api/ui/settings/price": (b) => json(b),
     "PUT api/ui/settings/power-limit": (b) => json(b),
+    "PUT api/ui/settings/stagger": (b) => json(b),
     "PUT api/ui/settings/grid-rent": (b) => json(b),
     "POST api/ui/settings/appliances": (b) => json(b, 201),
     "DELETE api/ui/settings/appliances/Floor%20heating": () => new Response(null, { status: 204 }),
@@ -107,6 +109,7 @@ describe("Settings page", () => {
     for (const title of [
       s.appliances.title,
       s.powerLimit.title,
+      s.stagger.title,
       s.price.title,
       s.gridRent.title,
       s.tibber.title,
@@ -169,6 +172,18 @@ describe("Settings page", () => {
     await within(section).findByText(s.save.saved);
     expect(calls("PUT api/ui/settings/price")).toEqual([
       { include_grid_rent: false, norgespris_rate: 50, energy_source: "norgespris" },
+    ]);
+  });
+
+  it("turns staggering on with its explanation and saves it", async () => {
+    const { calls } = setup();
+    await loaded();
+    const section = screen.getByRole("region", { name: s.stagger.title });
+    expect(within(section).getByText(s.stagger.note)).toBeTruthy();
+    await fireEvent.click(within(section).getByRole("switch", { name: s.stagger.enabled }));
+    await within(section).findByText(s.save.saved);
+    expect(calls("PUT api/ui/settings/stagger")).toEqual([
+      { enabled: true, tolerance: 0.05, baseline_kw: 0 },
     ]);
   });
 

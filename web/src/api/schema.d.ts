@@ -312,6 +312,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/ui/settings/stagger": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Stagger
+         * @description Turn joint scheduling of cheapest_hours appliances on or off (PDS-092).
+         */
+        put: operations["set_stagger_api_ui_settings_stagger_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/ui/settings/tibber-token": {
         parameters: {
             query?: never;
@@ -517,6 +537,11 @@ export interface components {
              * @enum {string}
              */
             mode: "price_limit" | "cheapest_hours";
+            /**
+             * Moved
+             * @description Hours moved away to avoid overlap (Stagger on); else empty
+             */
+            moved: components["schemas"]["MovedHour"][];
             /** Name */
             name: string;
             /** Night Max Hours */
@@ -531,7 +556,7 @@ export interface components {
              * Warnings
              * @description Window limits that could not all be met on this day
              */
-            warnings: ("minimums_exceed_total" | "caps_below_total" | "minimum_exceeds_window")[];
+            warnings: ("minimums_exceed_total" | "caps_below_total" | "minimum_exceeds_window" | "over_cap")[];
         };
         /** ApplianceSettings */
         ApplianceSettings: {
@@ -733,6 +758,23 @@ export interface components {
             /** Lines */
             lines: components["schemas"]["LogLine"][];
         };
+        /**
+         * MovedHour
+         * @description With Stagger on: an hour the appliance would run on its own but gave up
+         *     to avoid overlapping other appliances (PDS-092).
+         */
+        MovedHour: {
+            /**
+             * Avoided
+             * @description Appliances on in that hour
+             */
+            avoided: string[];
+            /**
+             * Hour
+             * @description Position in the day's hourly price list
+             */
+            hour: number;
+        };
         /** NightWindow */
         NightWindow: {
             /** End */
@@ -802,6 +844,11 @@ export interface components {
              */
             mode: "price_limit" | "cheapest_hours";
             /**
+             * Name
+             * @description The appliance the draft is for; with Stagger on the preview is its share of the joint schedule, the stored settings of the other appliances included
+             */
+            name?: string | null;
+            /**
              * Night Max Hours
              * @description At most this many at night; None = no cap
              */
@@ -817,6 +864,16 @@ export interface components {
              * @description Draft manual overrides for the day, applied over the mode
              */
             overrides?: components["schemas"]["HourOverride"][];
+            /**
+             * Power Kw
+             * @description Draft power; default: the stored one
+             */
+            power_kw?: number | null;
+            /**
+             * Priority
+             * @description Draft priority; default: the stored one
+             */
+            priority?: number | null;
             /**
              * Setpoint
              * @default 0.5
@@ -853,11 +910,16 @@ export interface components {
             forced: (("on" | "off") | null)[];
             /** Hours */
             hours: boolean[];
+            /**
+             * Moved
+             * @description Hours moved away to avoid overlap (Stagger on); else empty
+             */
+            moved: components["schemas"]["MovedHour"][];
             /** Published */
             published: boolean;
             summary: components["schemas"]["PreviewSummary"];
             /** Warnings */
-            warnings: ("minimums_exceed_total" | "caps_below_total" | "minimum_exceeds_window")[];
+            warnings: ("minimums_exceed_total" | "caps_below_total" | "minimum_exceeds_window" | "over_cap")[];
         };
         /** PreviewSummary */
         PreviewSummary: {
@@ -974,7 +1036,26 @@ export interface components {
             grid_rent: components["schemas"]["GridRentSettings"];
             power_limit: components["schemas"]["PowerLimitSettings"];
             price: components["schemas"]["PriceSettings"];
+            stagger: components["schemas"]["StaggerSettings"];
             tibber: components["schemas"]["TibberTokenStatus"];
+        };
+        /**
+         * StaggerSettings
+         * @description Joint scheduling of cheapest_hours appliances (PDS-092).
+         */
+        StaggerSettings: {
+            /**
+             * Baseline Kw
+             * @description Untracked load; the target cap is the power budget minus it
+             */
+            baseline_kw: number;
+            /** Enabled */
+            enabled: boolean;
+            /**
+             * Tolerance
+             * @description Share of the day's price range within which hours count as equally cheap, so appliances may alternate between them
+             */
+            tolerance: number;
         };
         /** StatusResponse */
         StatusResponse: {
@@ -1599,6 +1680,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PriceSettings"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_stagger_api_ui_settings_stagger_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StaggerSettings"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaggerSettings"];
                 };
             };
             /** @description Validation Error */

@@ -48,10 +48,11 @@ from price_driven_switch.backend.overrides import (
 )
 from price_driven_switch.backend.price_file import TOMORROW_REFRESH_TIME, PriceFile
 from price_driven_switch.backend.prices import Prices
-from price_driven_switch.backend.scheduler import schedule_summary
+from price_driven_switch.backend.scheduler import MovedHour, schedule_summary
 from price_driven_switch.backend.switch_logic import (
+    DEFAULT_STAGGER_TOLERANCE,
     DayPlan,
-    plan_day,
+    plan_appliances,
 )
 from price_driven_switch.backend.tibber_connection import (
     TibberConnection,
@@ -173,16 +174,8 @@ def day_night(settings: dict[str, Any], day: s.Day, hours: int) -> list[bool]:
     )
 
 
-def mode_plan(fields: s.ModeFields, totals: list[float], night: list[bool]) -> DayPlan:
-    """Scheduled state per hour in the appliance's mode and window limits, from
-    the switch logic's own planner; empty without prices."""
-    return plan_day(_mode_toml(fields), totals, night)
-
-
-def mode_hours(
-    fields: s.ModeFields, totals: list[float], night: list[bool]
-) -> list[bool]:
-    return mode_plan(fields, totals, night).hours
+def moved_out(moved: tuple[MovedHour, ...]) -> list[s.MovedHour]:
+    return [s.MovedHour(hour=m.hour, avoided=list(m.avoided)) for m in moved]
 
 
 def mode_fields(appliance: dict[str, Any]) -> s.ModeFields:
@@ -324,11 +317,16 @@ def build_schedule(
     the_date = day_date(day)
     forced_day = store.day_all(the_date, today=now().date())
     forced_tomorrow = store.day_all(the_date + timedelta(days=1), today=now().date())
+    # The switches' own planner, so a staggered schedule (PDS-092) matches too.
+    plans = plan_appliances(settings, totals, night, forced_day)
+    tomorrow_plans = plan_appliances(
+        settings, tomorrow_totals, tomorrow_night, forced_tomorrow
+    )
     appliances = []
     for name, appliance in settings.get("Appliances", {}).items():
         fields = mode_fields(appliance)
         forced = forced_day.get(name, {})
-        auto = mode_plan(fields, totals, night)
+        auto = plans[name]
         # Overrides replace the mode's value; the mode's own plan is unchanged.
         plan = DayPlan(apply_overrides(auto.hours, forced), auto.base, auto.warnings)
         hours = plan.hours
@@ -336,8 +334,7 @@ def build_schedule(
         current = None
         if day == "today" and hours:
             tomorrow_hours = apply_overrides(
-                mode_hours(fields, tomorrow_totals, tomorrow_night),
-                forced_tomorrow.get(name, {}),
+                tomorrow_plans[name].hours, forced_tomorrow.get(name, {})
             )
             current = _current_state(
                 name, plan, tomorrow_hours, state, fields.mode, tz, forced
@@ -350,6 +347,7 @@ def build_schedule(
                 hours=hours,
                 forced=forced_list(forced, len(hours)),
                 warnings=list(plan.warnings),
+                moved=moved_out(auto.moved),
                 current=current,
             )
         )
@@ -361,12 +359,22 @@ def build_schedule(
 def build_preview(
     api_dict: dict, settings: dict[str, Any], request: s.PreviewRequest
 ) -> s.PreviewResponse:
-    """The day's schedule for draft appliance settings, from the same scheduler
-    the switches use, with the draft manual overrides applied over it (they
-    count in the summary as shown). Reads only; nothing is saved."""
+    """The day's schedule for draft appliance settings, from the same planner
+    the switches use (`plan_appliances`), with the draft manual overrides
+    applied over it (they count in the summary as shown). The draft takes the
+    place of the stored appliance `request.name` among the stored ones, so
+    with Stagger on its hours are its share of the joint schedule. Reads only;
+    nothing is saved."""
     totals = day_totals(api_dict, settings, request.day)
-    plan = mode_plan(request, totals, day_night(settings, request.day, len(totals)))
     forced: DayOverrides = {o.hour: o.state for o in request.overrides}
+    name, draft_settings = _with_draft(settings, request)
+    stored_forced = OverrideStore().day_all(day_date(request.day), today=now().date())
+    plan = plan_appliances(
+        draft_settings,
+        totals,
+        day_night(settings, request.day, len(totals)),
+        {**stored_forced, name: forced},
+    )[name]
     hours = apply_overrides(plan.hours, forced)
     summary = schedule_summary([total * 100 for total in totals], hours)
 
@@ -387,7 +395,28 @@ def build_preview(
         warnings=list(plan.warnings),
         cutoff=mode_cutoff(request, totals, Prices(api_dict, settings=settings)),
         forced=forced_list(forced, len(hours)),
+        moved=moved_out(plan.moved),
     )
+
+
+_DRAFT = "\x00draft"  # key of an unnamed draft; never a stored appliance name
+
+
+def _with_draft(
+    settings: dict[str, Any], request: s.PreviewRequest
+) -> tuple[str, dict[str, Any]]:
+    """Settings with the draft in place of (or next to) the stored appliances."""
+    appliances = dict(settings.get("Appliances", {}))
+    name = request.name if request.name is not None else _DRAFT
+    stored = appliances.get(name, {})
+    power = request.power_kw if request.power_kw is not None else stored.get("Power")
+    priority = request.priority or stored.get("Priority", 1)
+    appliances[name] = {
+        **_mode_toml(request),
+        "Power": float(power or 0.0),
+        "Priority": int(priority),
+    }
+    return name, {**settings, "Appliances": appliances}
 
 
 # Manual hour overrides -------------------------------------------------------
@@ -534,6 +563,24 @@ def power_limit_out(settings: dict[str, Any]) -> s.PowerLimitSettings:
     return s.PowerLimitSettings(enabled=False, budget_kw=remembered)
 
 
+def stagger_out(settings: dict[str, Any]) -> s.StaggerSettings:
+    section = _settings_section(settings)
+    return s.StaggerSettings(
+        enabled=bool(section.get("Stagger", False)),
+        tolerance=float(section.get("StaggerTolerance", DEFAULT_STAGGER_TOLERANCE)),
+        baseline_kw=float(section.get("BaselineKw", 0.0)),
+    )
+
+
+def set_stagger(stagger: s.StaggerSettings) -> s.StaggerSettings:
+    def mutate(data: dict[str, Any]) -> None:
+        data["Settings"]["Stagger"] = stagger.enabled
+        data["Settings"]["StaggerTolerance"] = stagger.tolerance
+        data["Settings"]["BaselineKw"] = stagger.baseline_kw
+
+    return stagger_out(update_settings(mutate))
+
+
 def price_settings_out(settings: dict[str, Any]) -> s.PriceSettings:
     section = _settings_section(settings)
     return s.PriceSettings(
@@ -553,6 +600,7 @@ def settings_out(settings: dict[str, Any]) -> s.SettingsResponse:
         price=price_settings_out(settings),
         grid_rent=grid_rent_out(_settings_section(settings).get("GridRent", {})),
         tibber=s.TibberTokenStatus(token_configured=token_configured()),
+        stagger=stagger_out(settings),
     )
 
 

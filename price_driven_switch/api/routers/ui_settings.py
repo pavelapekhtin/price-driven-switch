@@ -11,6 +11,7 @@ from price_driven_switch.api.ui_schemas import (
     PowerLimitSettings,
     PriceSettings,
     SettingsResponse,
+    StaggerSettings,
     TokenCheckRequest,
     TokenCheckResult,
     TokenReplaceRequest,
@@ -78,6 +79,12 @@ async def set_price(price: PriceSettings) -> PriceSettings:
 async def set_grid_rent(grid: GridRentSettings) -> GridRentSettings:
     """Replace the base tariff and the dated tariff periods (stored sorted)."""
     return _write(lambda: ui_services.set_grid_rent(grid))
+
+
+@router.put("/stagger")
+async def set_stagger(stagger: StaggerSettings) -> StaggerSettings:
+    """Turn joint scheduling of cheapest_hours appliances on or off (PDS-092)."""
+    return _write(lambda: ui_services.set_stagger(stagger))
 
 
 @router.post("/tibber-token/check")

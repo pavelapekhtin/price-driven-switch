@@ -84,6 +84,15 @@ export const strings = {
       unit: "kW",
       note: "When the live draw goes above the budget, appliances are switched off by priority, lowest number first, until it fits. It works the same in both modes.",
     },
+    stagger: {
+      title: "Stagger appliances",
+      enabled: "Stagger cheapest-hours appliances",
+      tolerance: "Price tolerance",
+      toleranceUnit: "% of range",
+      baseline: "Untracked load",
+      baselineUnit: "kW",
+      note: "Schedules the cheapest-hours appliances together so they do not all run in the same hours. Hours whose prices are within the tolerance (a share of the day's price range) count as equally cheap, and appliances take turns in them to stay under the power budget minus the untracked load. A higher priority number keeps its hours first. The power limit still applies.",
+    },
     price: {
       title: "Price",
       includeGridRent: "Include grid rent in prices",
@@ -287,7 +296,11 @@ export const strings = {
       minimums_exceed_total: "The day and night minimums add up to more than the hours per day; the minimums win.",
       caps_below_total: "The day and night caps cannot reach the hours per day; the caps win.",
       minimum_exceeds_window: "A minimum is larger than its window; the whole window runs.",
+      over_cap: "Some hours still run together with other appliances above the power budget.",
     },
+    // Staggered appliances (PDS-092): hours moved to avoid overlap.
+    moved: (hours: string, names: string) =>
+      names ? `${hours} moved to avoid overlap with ${names}` : `${hours} moved to avoid overlap`,
     preview: {
       heading: "Today with these settings",
       headingTomorrow: "Tomorrow with these settings",

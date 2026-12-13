@@ -78,6 +78,7 @@ function preview(body: {
       warnings: [],
       cutoff: null,
       forced: [],
+      moved: [],
     };
   }
   const n = body.mode === "cheapest_hours" ? (body.hours_per_day ?? 0) : 12;
@@ -93,6 +94,7 @@ function preview(body: {
     summary: { hours_on: n, average_on_price: 84, day_average_price: 108, longest_break: 24 - n },
     warnings: body.mode === "cheapest_hours" ? ["caps_below_total"] : [],
     cutoff: body.mode === "price_limit" ? 118 : null,
+    moved: body.mode === "cheapest_hours" ? [{ hour: 0, avoided: ["Tank"] }] : [],
   };
 }
 
@@ -209,7 +211,10 @@ describe("Appliance page", () => {
     });
     const posts = calls.filter((c) => c.url === "api/ui/schedule/preview");
     expect(posts.at(-1)?.body).toMatchObject({ mode: "cheapest_hours", hours_per_day: 6, day: "today" });
+    expect(posts.at(-1)?.body).toMatchObject({ name: "Boiler", power_kw: 2, priority: 1 });
     expect(await screen.findByText(s.save.saved)).toBeTruthy();
+    // Staggered (PDS-092): hours moved away are explained under the chart.
+    expect(await screen.findByText("00:00 moved to avoid overlap with Tank")).toBeTruthy();
   });
 
   it("saves the power draw and day and night limits", async () => {

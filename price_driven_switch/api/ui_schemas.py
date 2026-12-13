@@ -35,9 +35,13 @@ StateReason = Literal[
 ForcedState = Literal["on", "off"]
 # Window limits that cannot all be met (backend/scheduler.py): minimums above
 # hours_per_day (minimums win), caps below it (caps win), or a minimum larger
-# than its window (the window is filled).
+# than its window (the window is filled). With Stagger on (PDS-092): some of
+# the appliance's hours are still above the target cap (over_cap).
 ScheduleWarning = Literal[
-    "minimums_exceed_total", "caps_below_total", "minimum_exceeds_window"
+    "minimums_exceed_total",
+    "caps_below_total",
+    "minimum_exceeds_window",
+    "over_cap",
 ]
 LogLevel = Literal["DEBUG", "INFO", "SUCCESS", "WARNING", "ERROR", "CRITICAL"]
 LogCategory = Literal["SWITCH", "SYSTEM", "TIBBER", "OTHER"]
@@ -154,6 +158,14 @@ class CurrentState(BaseModel):
     )
 
 
+class MovedHour(BaseModel):
+    """With Stagger on: an hour the appliance would run on its own but gave up
+    to avoid overlapping other appliances (PDS-092)."""
+
+    hour: int = Field(description="Position in the day's hourly price list")
+    avoided: list[str] = Field(description="Appliances on in that hour")
+
+
 class ApplianceSchedule(BaseModel):
     name: str
     mode: ApplianceMode
@@ -176,6 +188,9 @@ class ApplianceSchedule(BaseModel):
     )
     warnings: list[ScheduleWarning] = Field(
         description="Window limits that could not all be met on this day"
+    )
+    moved: list[MovedHour] = Field(
+        description="Hours moved away to avoid overlap (Stagger on); else empty"
     )
     current: CurrentState | None = Field(description="Only for today")
 
@@ -206,6 +221,18 @@ class PreviewRequest(ModeFields):
         default_factory=list,
         description="Draft manual overrides for the day, applied over the mode",
     )
+    name: str | None = Field(
+        default=None,
+        description="The appliance the draft is for; with Stagger on the "
+        "preview is its share of the joint schedule, the stored settings of "
+        "the other appliances included",
+    )
+    power_kw: float | None = Field(
+        default=None, ge=0, description="Draft power; default: the stored one"
+    )
+    priority: int | None = Field(
+        default=None, ge=1, description="Draft priority; default: the stored one"
+    )
 
 
 class PreviewSummary(BaseModel):
@@ -231,6 +258,9 @@ class PreviewResponse(BaseModel):
     )
     forced: list[ForcedState | None] = Field(
         description="Draft manual override per hour; None where the mode decides"
+    )
+    moved: list[MovedHour] = Field(
+        description="Hours moved away to avoid overlap (Stagger on); else empty"
     )
 
 
@@ -310,12 +340,29 @@ class TibberTokenStatus(BaseModel):
     token_configured: bool
 
 
+class StaggerSettings(BaseModel):
+    """Joint scheduling of cheapest_hours appliances (PDS-092)."""
+
+    enabled: bool
+    tolerance: float = Field(
+        ge=0,
+        le=1,
+        description="Share of the day's price range within which hours count "
+        "as equally cheap, so appliances may alternate between them",
+    )
+    baseline_kw: float = Field(
+        ge=0,
+        description="Untracked load; the target cap is the power budget minus it",
+    )
+
+
 class SettingsResponse(BaseModel):
     appliances: list[ApplianceSettings]
     power_limit: PowerLimitSettings
     price: PriceSettings
     grid_rent: GridRentSettings
     tibber: TibberTokenStatus
+    stagger: StaggerSettings
 
 
 class TokenCheckRequest(BaseModel):
