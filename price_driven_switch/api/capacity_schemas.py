@@ -54,3 +54,7 @@ class CapacityResponse(BaseModel):
     soft_cap_kw: float | None = Field(
         description="The step's upper bound minus the margin"
     )
+    steps: list[CapacityStepOut] = Field(
+        description="Every step of the tariff in force, lowest first (none: no "
+        "tariff); the Usage heatmap bins hours by these bounds",
+    )

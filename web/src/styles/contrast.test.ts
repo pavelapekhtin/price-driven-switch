@@ -47,6 +47,9 @@ const text: [string, string, string][] = [
   ["tier-on-norm", "norm", "normal tier chip"],
   ["tier-on-exp", "exp", "expensive tier chip"],
   ["card", "ink", "checked segmented option"],
+  // Usage heatmap and monthly bars (PDS-097): the number printed on each bin's
+  // fill, and the dashed few-readings border drawn in the same colour.
+  ...[1, 2, 3, 4, 5].map((n): [string, string, string] => [`heat-on-${n}`, `heat-${n}`, `heatmap bin ${n} value`]),
 ];
 // WCAG 1.4.11: outlines that identify a control (inputs, stepper and toggle
 // track, off pill) need 3:1 against what they sit on.
@@ -64,14 +67,32 @@ describe.each([
   ["light", light],
   ["dark", dark],
 ])("%s tokens", (_theme, t) => {
-  it.each(text)("%s on %s is at least 4.5:1 (%s)", (fg, bg) => {
-    expect(contrast(t[fg], t[bg])).toBeGreaterThanOrEqual(4.5);
+  it.each(text)("%s on %s is at least 4.5:1 (%s)", (fg, bg, use) => {
+    const ratio = contrast(t[fg], t[bg]);
+    if (process.env.PDS_PRINT_CONTRAST) console.log(`${_theme} ${fg} on ${bg} (${use}): ${ratio.toFixed(2)}`);
+    expect(ratio).toBeGreaterThanOrEqual(4.5);
   });
 
   it.each(nonText)("%s on %s is at least 3:1 (%s)", (fg, bg, use) => {
     const ratio = contrast(t[fg], t[bg]);
     if (process.env.PDS_PRINT_CONTRAST) console.log(`${_theme} ${fg} on ${bg} (${use}): ${ratio.toFixed(2)}`);
     expect(ratio).toBeGreaterThanOrEqual(3);
+  });
+});
+
+// The heat ramp is sequential: each bin differs in lightness from the next,
+// lighter = lower in light, brighter = higher in dark.
+describe("heat ramp", () => {
+  const ramp = (t: Record<string, string>) => [1, 2, 3, 4, 5].map((n) => luminance(t[`heat-${n}`]));
+
+  it("darkens bin by bin in light", () => {
+    const l = ramp(light);
+    expect(l.every((v, i) => i === 0 || v < l[i - 1])).toBe(true);
+  });
+
+  it("brightens bin by bin in dark", () => {
+    const l = ramp(dark);
+    expect(l.every((v, i) => i === 0 || v > l[i - 1])).toBe(true);
   });
 });
 

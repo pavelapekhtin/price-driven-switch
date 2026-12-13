@@ -36,6 +36,19 @@
   /* Warnings (always paired with text, never colour alone) */
   --warn: #8a4b00;
 
+  /* Usage heatmap (PDS-097): one violet ramp by capacity-step bin, lighter =
+     lower. Never the price-tier colours; every cell also prints its number. */
+  --heat-1: #f1e8f8;
+  --heat-2: #dcc3ee;
+  --heat-3: #b98ad9;
+  --heat-4: #8a4fb8;
+  --heat-5: #5b2386;
+  --heat-on-1: #15181e; /* text on --heat-1 */
+  --heat-on-2: #15181e;
+  --heat-on-3: #15181e;
+  --heat-on-4: #ffffff;
+  --heat-on-5: #ffffff;
+
   /* Type */
   --font: "Inter", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
@@ -68,6 +81,16 @@
   --tier-on-cheap: #0f1216; /* dark text keeps chips above 4.5:1 */
   --tier-on-norm: #0f1216;
   --tier-on-exp: #0f1216;
+  --heat-1: #30263f; /* dark ramp: brighter = higher */
+  --heat-2: #43305e;
+  --heat-3: #6e4b96;
+  --heat-4: #a77fd0;
+  --heat-5: #d6b8f0;
+  --heat-on-1: #f0efea;
+  --heat-on-2: #f0efea;
+  --heat-on-3: #ffffff;
+  --heat-on-4: #0f1216;
+  --heat-on-5: #0f1216;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -91,5 +114,15 @@
     --tier-on-cheap: #0f1216; /* dark text keeps chips above 4.5:1 */
     --tier-on-norm: #0f1216;
     --tier-on-exp: #0f1216;
+    --heat-1: #30263f; /* dark ramp: brighter = higher */
+    --heat-2: #43305e;
+    --heat-3: #6e4b96;
+    --heat-4: #a77fd0;
+    --heat-5: #d6b8f0;
+    --heat-on-1: #f0efea;
+    --heat-on-2: #f0efea;
+    --heat-on-3: #ffffff;
+    --heat-on-4: #0f1216;
+    --heat-on-5: #0f1216;
   }
 }

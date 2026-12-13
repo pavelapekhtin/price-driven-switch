@@ -42,6 +42,7 @@ function capacity(over: Partial<Capacity> = {}): Capacity {
     next_step_extra_per_month: 450,
     lower_step_saving_per_month: 225,
     soft_cap_kw: 9.5,
+    steps: [],
     ...over,
   };
 }

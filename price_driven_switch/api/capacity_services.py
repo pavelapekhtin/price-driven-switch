@@ -35,6 +35,7 @@ from price_driven_switch.backend.capacity import (
     CapacityPeriod,
     DayPeak,
     HourValue,
+    all_steps,
     capacity_config,
     free_level,
     month_peaks,
@@ -287,6 +288,7 @@ def capacity_summary(
             step.price_per_month - below.price_per_month if step and below else None
         ),
         soft_cap_kw=soft_cap_kw(step, config.MarginKw) if step else None,
+        steps=[_step_out(s) for s in all_steps(period.Steps)] if period else [],
     )
 
 

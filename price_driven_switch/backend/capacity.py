@@ -129,6 +129,11 @@ def step_for(steps: list[CapacityStep], kw: float) -> StepInfo:
     return _step(steps, len(steps) - 1)
 
 
+def all_steps(steps: list[CapacityStep]) -> list[StepInfo]:
+    """Every step with its lower and upper bound, lowest first."""
+    return [_step(steps, position) for position in range(len(steps))]
+
+
 def step_above(steps: list[CapacityStep], step: StepInfo) -> StepInfo | None:
     return _step(steps, step.index) if step.index < len(steps) else None
 

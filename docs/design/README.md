@@ -67,6 +67,9 @@ Appliance list (opens the appliance page, plus Add appliance); power limit (on o
 ### Status
 Connections (Tibber API, live power reading with its age, today's and tomorrow's prices, last switch decision); power (draw, headroom, last limiting event); appliance states each with a reason, including **Held off** for an appliance whose price rule says on but power limiting keeps off (dashed amber outline); logs with lines, level and category filters, auto-refresh every 10 seconds, level shown as a text label, and a guide to the message categories.
 
+### Usage
+Capacity step card, then "When do we use power?" (weekday-by-hour heatmap: Whole home / Without appliances, Typical / Busy / Highest, 30 d / 90 d / 12 mo; Busy and 90 d by default), "Peaks by month" (bars plus a table) and a history status line. Phone transposes the heatmap to 24 hour rows by 7 weekday columns, rows 44px. The heatmap colours use `--heat-1` ... `--heat-5` with `--heat-on-1` ... `--heat-on-5` for the printed value: a single violet ramp, never the price-tier colours, binned by the tariff's capacity steps (first four bounds, 2/5/10/15 kW without a tariff; a value on a bound is in the lower bin). Every cell prints its number; cells with fewer than 5 readings get a dashed inner border and the value in parentheses, never a lighter fill.
+
 ## States
 
 1. **First run, no token:** connect screen. A rejected token shows a clear message.
