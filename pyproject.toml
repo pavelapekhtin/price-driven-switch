@@ -10,7 +10,7 @@ dependencies = [
     "python-graphql-client<1.0.0,>=0.4.3",
     "uvicorn<1.0.0,>=0.23.2",
     "python-dotenv<2.0.0,>=1.0.0",
-    "watchdog<4.0.0,>=3.0.0",
+    "watchdog>=3.0.0,<8.0.0",
     "toml<1.0.0,>=0.10.2",
     "pytibber==0.30.8",
     "gql[all]==3.5.0",
